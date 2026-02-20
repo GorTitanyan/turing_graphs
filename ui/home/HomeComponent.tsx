@@ -1,0 +1,191 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import {
+	Box,
+	Typography,
+	Card,
+	CardMedia,
+	CardContent,
+	CardActionArea,
+	CircularProgress,
+	Grid
+} from '@mui/material';
+import Sidebar from './Sidebar';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { db } from '../../firebaseConfigs';
+import { useRouter } from 'next/navigation';
+
+export interface TuringVertex {
+	id: string; // e.g. 'q0', 'q1'
+	position: { x: number; y: number };
+}
+
+export interface TuringEdge {
+	id: string;
+	source: string; // source vertex id
+	target: string; // target vertex id
+	readSymbol: string;
+	writeSymbol: string;
+	direction: 'L' | 'R' | 'S';
+}
+
+export interface Graph {
+	_id: string;
+	name: string;
+	user_id: string;
+	alphabet: string[];
+	vertices: TuringVertex[];
+	edges: TuringEdge[];
+	createdAt: string;
+}
+
+const HomeComponent = () => {
+	const { user } = useAuth();
+	const router = useRouter();
+	const [graphs, setGraphs] = useState<Graph[]>([]);
+	const [loading, setLoading] = useState(true);
+
+	useEffect(() => {
+		if (!user) {
+			setLoading(false);
+			return;
+		}
+
+		const q = query(collection(db, 'graphs'), where('user_id', '==', user.uid));
+
+		// Read real-time updates
+		const unsubscribe = onSnapshot(
+			q,
+			(snapshot) => {
+				const fetchedGraphs: Graph[] = [];
+				snapshot.forEach((doc) => {
+					fetchedGraphs.push(doc.data() as Graph);
+				});
+
+				// Sort by newest first
+				fetchedGraphs.sort(
+					(a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+				);
+
+				setGraphs(fetchedGraphs);
+				setLoading(false);
+			},
+			(error) => {
+				console.error('Error fetching graphs:', error);
+				setLoading(false);
+			}
+		);
+
+		return () => unsubscribe();
+	}, [user]);
+
+	return (
+		<Box
+			sx={{
+				display: 'flex',
+				flexDirection: { xs: 'column', sm: 'row' },
+				minHeight: 'calc(100vh - 65px)',
+				bgcolor: '#f8fafc'
+			}}
+		>
+			<Sidebar graphs={graphs} loading={loading} />
+
+			<Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 4 } }}>
+				{loading ? (
+					<Box
+						sx={{
+							display: 'flex',
+							justifyContent: 'center',
+							alignItems: 'center',
+							height: '100%',
+							minHeight: 400
+						}}
+					>
+						<CircularProgress />
+					</Box>
+				) : graphs.length === 0 ? (
+					<Box
+						sx={{
+							width: '100%',
+							height: '100%',
+							minHeight: 400,
+							border: '2px dashed',
+							borderColor: 'divider',
+							borderRadius: 4,
+							display: 'flex',
+							alignItems: 'center',
+							justifyContent: 'center',
+							bgcolor: 'rgba(255, 255, 255, 0.5)'
+						}}
+					>
+						<Typography variant="body1" color="text.secondary" fontWeight={500}>
+							You have no graphs yet. Create one from the sidebar!
+						</Typography>
+					</Box>
+				) : (
+					<Grid container spacing={4}>
+						{graphs.map((graph) => (
+							<Grid size={{ xs: 12, sm: 6, md: 4, lg: 3 }} key={graph._id}>
+								<Card
+									sx={{
+										borderRadius: 4,
+										boxShadow: '0 10px 15px -3px rgba(0,0,0,0.05)',
+										transition: 'transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out',
+										'&:hover': {
+											transform: 'translateY(-4px)',
+											boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1)'
+										}
+									}}
+								>
+									<CardActionArea onClick={() => router.push(`/graph/${graph._id}`)}>
+										<CardMedia
+											component="div"
+											sx={{
+												height: 160,
+												background: 'linear-gradient(135deg, #e0e7ff 0%, #fae8ff 100%)',
+												display: 'flex',
+												alignItems: 'center',
+												justifyContent: 'center',
+												borderBottom: '1px solid',
+												borderColor: 'divider'
+											}}
+										>
+											{/* Placeholder graphic for the graph */}
+											<Box
+												sx={{
+													width: 60,
+													height: 60,
+													borderRadius: '50%',
+													bgcolor: 'white',
+													opacity: 0.6,
+													boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
+												}}
+											/>
+										</CardMedia>
+										<CardContent sx={{ p: 2.5 }}>
+											<Typography
+												variant="h6"
+												fontWeight={700}
+												noWrap
+												sx={{ mb: 0.5, color: 'text.primary' }}
+											>
+												{graph.name}
+											</Typography>
+											<Typography variant="caption" color="text.secondary" fontWeight={600}>
+												Created {new Date(graph.createdAt).toLocaleDateString()}
+											</Typography>
+										</CardContent>
+									</CardActionArea>
+								</Card>
+							</Grid>
+						))}
+					</Grid>
+				)}
+			</Box>
+		</Box>
+	);
+};
+
+export default HomeComponent;

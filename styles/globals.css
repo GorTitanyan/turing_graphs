@@ -1,0 +1,58 @@
+body {
+	box-sizing: border-box;
+	padding: 0;
+	margin: 0;
+	overflow: auto !important;
+}
+
+* {
+	box-sizing: border-box;
+	padding: 0;
+	margin: 0;
+}
+
+/* styles.css */
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+}
+
+::-webkit-scrollbar {
+	width: 6px; /* width of the scrollbar */
+}
+
+::-webkit-scrollbar-thumb {
+	background-color: #888; /* Grey color for the thumb */
+	border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background-color: #555; /* Darker grey on hover */
+}
+
+::-webkit-scrollbar-track {
+	background: none; /* Removes the background track */
+}
+
+.modal {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 9999; /* Ensure the modal appears above everything else */
+	padding-top: env(safe-area-inset-top); /* If necessary, add additional padding here */
+}
+
+body.scroll-lock {
+	touch-action: none;
+	overscroll-behavior: none;
+}
+
+.open {
+	z-index: 99999999 !important;
+}
+.MuiAutocomplete-popper {
+	z-index: 200005 !important;
+}
