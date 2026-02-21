@@ -65,6 +65,7 @@ const HomeComponent = () => {
 	const router = useRouter();
 	const [graphs, setGraphs] = useState<Graph[]>([]);
 	const [loading, setLoading] = useState(true);
+	const [navigatingGraphId, setNavigatingGraphId] = useState<string | null>(null);
 
 	// Dialog States
 	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -237,6 +238,7 @@ const HomeComponent = () => {
 													backdropFilter: 'blur(4px)',
 													'&:hover': { bgcolor: 'white' }
 												}}
+												disabled={navigatingGraphId === graph._id}
 											>
 												<EditIcon fontSize="small" color="primary" />
 											</IconButton>
@@ -250,13 +252,20 @@ const HomeComponent = () => {
 													backdropFilter: 'blur(4px)',
 													'&:hover': { bgcolor: 'white' }
 												}}
+												disabled={navigatingGraphId === graph._id}
 											>
 												<DeleteIcon fontSize="small" color="error" />
 											</IconButton>
 										</Tooltip>
 									</Box>
 
-									<CardActionArea onClick={() => router.push(`/graph/${graph._id}`)}>
+									<CardActionArea
+										onClick={() => {
+											setNavigatingGraphId(graph._id);
+											router.push(`/graph/${graph._id}`);
+										}}
+										disabled={navigatingGraphId === graph._id}
+									>
 										<CardMedia
 											component="div"
 											sx={{
@@ -270,16 +279,34 @@ const HomeComponent = () => {
 											}}
 										>
 											{/* Placeholder graphic for the graph */}
-											<Box
-												sx={{
-													width: 60,
-													height: 60,
-													borderRadius: '50%',
-													bgcolor: 'white',
-													opacity: 0.6,
-													boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
-												}}
-											/>
+											{navigatingGraphId === graph._id ? (
+												<Box
+													sx={{
+														width: 60,
+														height: 60,
+														borderRadius: '50%',
+														bgcolor: 'white',
+														opacity: 0.9,
+														boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
+														display: 'flex',
+														justifyContent: 'center',
+														alignItems: 'center'
+													}}
+												>
+													<CircularProgress size={28} thickness={5} />
+												</Box>
+											) : (
+												<Box
+													sx={{
+														width: 60,
+														height: 60,
+														borderRadius: '50%',
+														bgcolor: 'white',
+														opacity: 0.6,
+														boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
+													}}
+												/>
+											)}
 										</CardMedia>
 										<CardContent sx={{ p: 2.5 }}>
 											<Typography

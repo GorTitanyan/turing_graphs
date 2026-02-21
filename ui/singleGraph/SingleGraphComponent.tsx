@@ -11,8 +11,12 @@ import {
 	DialogTitle,
 	DialogContent,
 	DialogActions,
-	Button
+	Button,
+	TextField,
+	IconButton,
+	Tooltip
 } from '@mui/material';
+import EditIcon from '@mui/icons-material/Edit';
 import GraphSidebar from './GraphSidebar';
 import { onSnapshot, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebaseConfigs';
@@ -181,8 +185,11 @@ export default function SingleGraphComponent({
 	// Edge Creation Modal State
 	const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
-	// Deletion State
+	// Deletion & Rename State
 	const [deleteGraphOpen, setDeleteGraphOpen] = useState(false);
+	const [renameGraphOpen, setRenameGraphOpen] = useState(false);
+	const [editGraphName, setEditGraphName] = useState(initialGraph?.name || '');
+
 	const deletePressed = useKeyPress('Delete');
 	const backspacePressed = useKeyPress('Backspace');
 
@@ -432,6 +439,7 @@ export default function SingleGraphComponent({
 					const data = docSnap.data() as Graph;
 					if (data.user_id === user.uid) {
 						setActiveGraph(data);
+						setEditGraphName(data.name); // Sync rename state too
 						setError('');
 					} else {
 						setError('You do not have permission to view this graph.');
@@ -534,8 +542,6 @@ export default function SingleGraphComponent({
 		setDeleteGraphOpen(false);
 		setActiveGraphLoading(true);
 		try {
-			// Instead of importing deleteDoc directly into the file top which might conflict,
-			// dynamic import here or ensure it's imported at the top. It was already implicitly imported in HomeComponent so we add it in step 1.
 			const { deleteDoc, doc: fsDoc } = await import('firebase/firestore');
 			await deleteDoc(fsDoc(db, 'graphs', graphId));
 			router.push('/');
@@ -543,6 +549,26 @@ export default function SingleGraphComponent({
 			console.error('Error deleting graph:', error);
 			alert('Failed to delete graph.');
 			setActiveGraphLoading(false);
+		}
+	};
+
+	/**
+	 * Handle Renaming Graph
+	 */
+	const handleRenameGraph = async () => {
+		if (!editGraphName.trim() || editGraphName === activeGraph?.name) {
+			setRenameGraphOpen(false);
+			setEditGraphName(activeGraph?.name || '');
+			return;
+		}
+
+		setRenameGraphOpen(false);
+		try {
+			const graphRef = doc(db, 'graphs', graphId);
+			await updateDoc(graphRef, { name: editGraphName.trim() });
+		} catch (error) {
+			console.error('Error renaming graph:', error);
+			alert('Failed to rename graph.');
 		}
 	};
 
@@ -662,23 +688,33 @@ export default function SingleGraphComponent({
 								alignItems: 'center'
 							}}
 						>
-							<Box>
-								<Typography
-									variant="h5"
-									fontWeight={800}
-									color="text.primary"
-									sx={{ mb: 0.5, fontSize: { xs: '1.25rem', md: '2.125rem' } }}
-								>
-									{activeGraph.name}
-								</Typography>
-								<Typography
-									variant="body2"
-									color="text.secondary"
-									fontWeight={500}
-									sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
-								>
-									Turing Machine Designer
-								</Typography>
+							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+								<Box>
+									<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+										<Typography
+											variant="h5"
+											fontWeight={800}
+											color="text.primary"
+											sx={{ fontSize: { xs: '1.25rem', md: '2.125rem' } }}
+										>
+											{activeGraph.name}
+										</Typography>
+										<Tooltip title="Rename Graph">
+											<IconButton size="small" onClick={() => setRenameGraphOpen(true)}>
+												<EditIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+											</IconButton>
+										</Tooltip>
+									</Box>
+									<Typography
+										variant="body2"
+										color="text.secondary"
+										fontWeight={500}
+										mt={2}
+										sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
+									>
+										Turing Machine Designer
+									</Typography>
+								</Box>
 							</Box>
 
 							<Button
@@ -789,6 +825,61 @@ export default function SingleGraphComponent({
 						sx={{ fontWeight: 700, borderRadius: 2 }}
 					>
 						Delete Forever
+					</Button>
+				</DialogActions>
+			</Dialog>
+
+			{/* Custom MUI Dialog for Renaming the Graph */}
+			<Dialog
+				open={renameGraphOpen}
+				onClose={() => {
+					setRenameGraphOpen(false);
+					setEditGraphName(activeGraph?.name || '');
+				}}
+				PaperProps={{ sx: { borderRadius: 3, p: 1, minWidth: { xs: 300, sm: 400 } } }}
+			>
+				<DialogTitle sx={{ fontWeight: 800 }}>Rename Graph</DialogTitle>
+				<DialogContent>
+					<Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
+						Provide a new name for your Turing Machine graph.
+					</Typography>
+					<TextField
+						autoFocus
+						margin="dense"
+						id="name"
+						label="Graph Name"
+						type="text"
+						fullWidth
+						variant="outlined"
+						value={editGraphName}
+						onChange={(e) => setEditGraphName(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === 'Enter') {
+								e.preventDefault();
+								handleRenameGraph();
+							}
+						}}
+					/>
+				</DialogContent>
+				<DialogActions sx={{ p: 2 }}>
+					<Button
+						onClick={() => {
+							setRenameGraphOpen(false);
+							setEditGraphName(activeGraph?.name || '');
+						}}
+						color="inherit"
+						sx={{ fontWeight: 600 }}
+					>
+						Cancel
+					</Button>
+					<Button
+						onClick={handleRenameGraph}
+						color="primary"
+						variant="contained"
+						sx={{ fontWeight: 700, borderRadius: 2 }}
+						disabled={!editGraphName.trim() || editGraphName === activeGraph?.name}
+					>
+						Save Changes
 					</Button>
 				</DialogActions>
 			</Dialog>
