@@ -10,7 +10,12 @@ export const metadata: Metadata = {
 		default: 'Turing Graphs',
 		template: '%s | Turing Graphs'
 	},
-	description: 'Turing Graphs Portal'
+	description: 'Turing Graphs Portal',
+	icons: {
+		icon: '/logo.png', // This will explicitly point Next.js to the image in your public folder
+		shortcut: '/logo.png',
+		apple: '/logo.png'
+	}
 };
 
 export default function RootLayout({

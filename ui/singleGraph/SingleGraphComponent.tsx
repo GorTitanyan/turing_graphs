@@ -31,9 +31,12 @@ import {
 	MarkerType,
 	Handle,
 	Position,
-	EdgeLabelRenderer
+	EdgeLabelRenderer,
+	useKeyPress
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { useRouter } from 'next/navigation';
+import DeleteIcon from '@mui/icons-material/Delete';
 
 interface SingleGraphComponentProps {
 	graphId: string;
@@ -163,6 +166,7 @@ export default function SingleGraphComponent({
 	serverError
 }: SingleGraphComponentProps) {
 	const { user, loading: authLoading } = useAuth();
+	const router = useRouter();
 
 	const [activeGraph, setActiveGraph] = useState<Graph | null>(initialGraph || null);
 	const [activeGraphLoading, setActiveGraphLoading] = useState(!initialGraph);
@@ -176,6 +180,11 @@ export default function SingleGraphComponent({
 
 	// Edge Creation Modal State
 	const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
+	// Deletion State
+	const [deleteGraphOpen, setDeleteGraphOpen] = useState(false);
+	const deletePressed = useKeyPress('Delete');
+	const backspacePressed = useKeyPress('Backspace');
 
 	// Simulation State
 	const [simState, setSimState] = useState<{
@@ -491,6 +500,53 @@ export default function SingleGraphComponent({
 	};
 
 	/**
+	 * Handle Batch Deleting Selected Nodes via Keyboard
+	 */
+	const onNodesDelete = async (deletedNodes: Node[]) => {
+		if (!activeGraph) return;
+
+		const deletedNodeIds = new Set(deletedNodes.map((n) => n.id));
+
+		// Filter out the deleted vertices
+		const newVertices = (activeGraph.vertices || []).filter((v) => !deletedNodeIds.has(v.id));
+
+		// Filter out any edges that were attached to the deleted vertices
+		const newEdges = (activeGraph.edges || []).filter(
+			(e) => !deletedNodeIds.has(e.source) && !deletedNodeIds.has(e.target)
+		);
+
+		try {
+			const graphRef = doc(db, 'graphs', graphId);
+			await updateDoc(graphRef, {
+				vertices: newVertices,
+				edges: newEdges
+			});
+		} catch (err) {
+			console.error('Error deleting nodes from Firestore:', err);
+			alert('Failed to delete nodes from database.');
+		}
+	};
+
+	/**
+	 * Handle Whole Graph Deletion
+	 */
+	const confirmDeleteGraph = async () => {
+		setDeleteGraphOpen(false);
+		setActiveGraphLoading(true);
+		try {
+			// Instead of importing deleteDoc directly into the file top which might conflict,
+			// dynamic import here or ensure it's imported at the top. It was already implicitly imported in HomeComponent so we add it in step 1.
+			const { deleteDoc, doc: fsDoc } = await import('firebase/firestore');
+			await deleteDoc(fsDoc(db, 'graphs', graphId));
+			router.push('/');
+		} catch (error) {
+			console.error('Error deleting graph:', error);
+			alert('Failed to delete graph.');
+			setActiveGraphLoading(false);
+		}
+	};
+
+	/**
 	 * Handle Clicking a Node to open edge creation in sidebar
 	 */
 	const onNodeClick = (event: React.MouseEvent, node: Node) => {
@@ -517,8 +573,9 @@ export default function SingleGraphComponent({
 		<Box
 			sx={{
 				display: 'flex',
-				flexDirection: { xs: 'column', sm: 'row' },
-				minHeight: 'calc(100vh - 65px)',
+				flexDirection: { xs: 'column-reverse', sm: 'row' },
+				height: 'calc(100dvh - 65px)', // Fixed height for React Flow
+				overflow: 'hidden', // Prevent page scroll, keep scroll inside flex children
 				bgcolor: '#f8fafc',
 				// Global style overrides to hide Handles and polish UI
 				'& .react-flow__handle': {
@@ -581,7 +638,8 @@ export default function SingleGraphComponent({
 							justifyContent: 'center',
 							alignItems: 'center',
 							flexDirection: 'column',
-							gap: 2
+							gap: 2,
+							height: '100%'
 						}}
 					>
 						<Typography variant="h6" color="error.main" fontWeight={600}>
@@ -593,20 +651,45 @@ export default function SingleGraphComponent({
 						{/* Workspace Header Dashboard */}
 						<Box
 							sx={{
-								p: 4,
-								pb: 2,
+								p: { xs: 2, sm: 4 },
+								pb: { xs: 1, sm: 2 },
 								bgcolor: 'white',
 								borderBottom: '1px solid',
 								borderColor: 'divider',
-								zIndex: 10
+								zIndex: 10,
+								display: 'flex',
+								justifyContent: 'space-between',
+								alignItems: 'center'
 							}}
 						>
-							<Typography variant="h4" fontWeight={800} color="text.primary" sx={{ mb: 1 }}>
-								{activeGraph.name}
-							</Typography>
-							<Typography variant="body2" color="text.secondary" fontWeight={500}>
-								Turing Machine Designer
-							</Typography>
+							<Box>
+								<Typography
+									variant="h5"
+									fontWeight={800}
+									color="text.primary"
+									sx={{ mb: 0.5, fontSize: { xs: '1.25rem', md: '2.125rem' } }}
+								>
+									{activeGraph.name}
+								</Typography>
+								<Typography
+									variant="body2"
+									color="text.secondary"
+									fontWeight={500}
+									sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
+								>
+									Turing Machine Designer
+								</Typography>
+							</Box>
+
+							<Button
+								variant="outlined"
+								color="error"
+								startIcon={<DeleteIcon />}
+								onClick={() => setDeleteGraphOpen(true)}
+								sx={{ fontWeight: 600, borderRadius: 2, textTransform: 'none' }}
+							>
+								Delete Graph
+							</Button>
 						</Box>
 
 						{/* Workspace Board */}
@@ -622,10 +705,10 @@ export default function SingleGraphComponent({
 										zIndex: 10,
 										display: 'flex',
 										bgcolor: '#fff',
-										border: '4px solid #000',
+										border: '3px solid #000',
 										borderRadius: 2,
-										boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-										maxWidth: '90%',
+										boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+										maxWidth: '95%',
 										overflowX: 'auto',
 										alignItems: 'center'
 									}}
@@ -634,15 +717,15 @@ export default function SingleGraphComponent({
 										<Box
 											key={idx}
 											sx={{
-												minWidth: 45,
-												height: 45,
+												minWidth: { xs: 35, sm: 45 },
+												height: { xs: 35, sm: 45 },
 												display: 'flex',
 												justifyContent: 'center',
 												alignItems: 'center',
 												borderRight: idx < simState.tape.length - 1 ? '2px solid #e2e8f0' : 'none',
 												bgcolor: idx === simState.headIndex ? 'primary.100' : 'transparent',
 												fontWeight: 900,
-												fontSize: '1.2rem',
+												fontSize: { xs: '1rem', sm: '1.2rem' },
 												color: idx === simState.headIndex ? 'primary.main' : '#000',
 												transition: 'background-color 0.2s'
 											}}
@@ -657,11 +740,16 @@ export default function SingleGraphComponent({
 								nodes={nodes}
 								edges={edges}
 								onNodesChange={onNodesChange}
+								onNodesDelete={onNodesDelete}
 								onNodeClick={onNodeClick}
 								onPaneClick={() => setSelectedNodeId(null)}
 								nodeTypes={nodeTypes}
 								edgeTypes={edgeTypes}
+								deleteKeyCode={['Backspace', 'Delete']}
 								fitView
+								panOnScroll={true}
+								selectionOnDrag={true}
+								panOnDrag={[1, 2]}
 								attributionPosition="bottom-right"
 							>
 								<Background color="#ccc" gap={16} />
@@ -672,6 +760,38 @@ export default function SingleGraphComponent({
 					</Box>
 				) : null}
 			</Box>
+
+			{/* Custom MUI Dialog for Deleting the Entire Graph */}
+			<Dialog
+				open={deleteGraphOpen}
+				onClose={() => setDeleteGraphOpen(false)}
+				PaperProps={{ sx: { borderRadius: 3, p: 1 } }}
+			>
+				<DialogTitle sx={{ fontWeight: 800 }}>Delete Entire Graph Workspace</DialogTitle>
+				<DialogContent>
+					<Typography>
+						Are you sure you want to permanently delete <b>"{activeGraph?.name}"</b>? All vertices
+						and edges will be lost.
+					</Typography>
+				</DialogContent>
+				<DialogActions sx={{ p: 2 }}>
+					<Button
+						onClick={() => setDeleteGraphOpen(false)}
+						color="inherit"
+						sx={{ fontWeight: 600 }}
+					>
+						Cancel
+					</Button>
+					<Button
+						onClick={confirmDeleteGraph}
+						color="error"
+						variant="contained"
+						sx={{ fontWeight: 700, borderRadius: 2 }}
+					>
+						Delete Forever
+					</Button>
+				</DialogActions>
+			</Dialog>
 		</Box>
 	);
 }

@@ -30,9 +30,11 @@ import {
 	signInWithEmailAndPassword,
 	createUserWithEmailAndPassword,
 	signInWithPopup,
-	GoogleAuthProvider
+	GoogleAuthProvider,
+	getAdditionalUserInfo
 } from 'firebase/auth';
-import { auth } from '../../firebaseConfigs';
+import { auth, db } from '../../firebaseConfigs';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 
 export default function AuthComponent() {
@@ -54,7 +56,12 @@ export default function AuthComponent() {
 				await signInWithEmailAndPassword(auth, email, password);
 				router.push('/');
 			} else {
-				await createUserWithEmailAndPassword(auth, email, password);
+				const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+				const user = userCredential.user;
+				await setDoc(doc(db, 'users', user.uid), {
+					email: user.email,
+					createdAt: serverTimestamp()
+				});
 				router.push('/');
 			}
 			// Depending on your routing, handle redirect here if necessary
@@ -70,7 +77,17 @@ export default function AuthComponent() {
 		setError('');
 		try {
 			const provider = new GoogleAuthProvider();
-			await signInWithPopup(auth, provider);
+			const result = await signInWithPopup(auth, provider);
+
+			const additionalInfo = getAdditionalUserInfo(result);
+			if (additionalInfo?.isNewUser) {
+				const user = result.user;
+				await setDoc(doc(db, 'users', user.uid), {
+					email: user.email,
+					createdAt: serverTimestamp()
+				});
+			}
+
 			router.push('/');
 
 			// Depending on your routing, handle redirect here if necessary

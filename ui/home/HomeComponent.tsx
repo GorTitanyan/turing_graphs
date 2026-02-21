@@ -10,10 +10,29 @@ import {
 	CardContent,
 	CardActionArea,
 	CircularProgress,
-	Grid
+	Grid,
+	IconButton,
+	Tooltip,
+	Dialog,
+	DialogTitle,
+	DialogContent,
+	DialogContentText,
+	DialogActions,
+	TextField,
+	Button
 } from '@mui/material';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
 import Sidebar from './Sidebar';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import {
+	collection,
+	query,
+	where,
+	onSnapshot,
+	doc,
+	deleteDoc,
+	updateDoc
+} from 'firebase/firestore';
 import { db } from '../../firebaseConfigs';
 import { useRouter } from 'next/navigation';
 
@@ -46,6 +65,14 @@ const HomeComponent = () => {
 	const router = useRouter();
 	const [graphs, setGraphs] = useState<Graph[]>([]);
 	const [loading, setLoading] = useState(true);
+
+	// Dialog States
+	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+	const [graphToDelete, setGraphToDelete] = useState<{ id: string; name: string } | null>(null);
+
+	const [editDialogOpen, setEditDialogOpen] = useState(false);
+	const [graphToEdit, setGraphToEdit] = useState<{ id: string; name: string } | null>(null);
+	const [editGraphName, setEditGraphName] = useState('');
 
 	useEffect(() => {
 		if (!user) {
@@ -80,6 +107,56 @@ const HomeComponent = () => {
 
 		return () => unsubscribe();
 	}, [user]);
+
+	const handleDeleteGraph = (e: React.MouseEvent, graphId: string, graphName: string) => {
+		e.stopPropagation(); // Prevent card navigation
+		setGraphToDelete({ id: graphId, name: graphName });
+		setDeleteDialogOpen(true);
+	};
+
+	const confirmDeleteGraph = async () => {
+		if (!graphToDelete) return;
+		setDeleteDialogOpen(false);
+		setLoading(true);
+		try {
+			await deleteDoc(doc(db, 'graphs', graphToDelete.id));
+			setGraphToDelete(null);
+		} catch (error) {
+			console.error('Error deleting graph:', error);
+			alert('Failed to delete graph.');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	const handleEditGraph = (e: React.MouseEvent, graphId: string, oldName: string) => {
+		e.stopPropagation(); // Prevent card navigation
+		setGraphToEdit({ id: graphId, name: oldName });
+		setEditGraphName(oldName);
+		setEditDialogOpen(true);
+	};
+
+	const confirmEditGraph = async () => {
+		if (!graphToEdit || !editGraphName.trim() || editGraphName.trim() === graphToEdit.name) {
+			setEditDialogOpen(false);
+			return;
+		}
+
+		setEditDialogOpen(false);
+		setLoading(true);
+		try {
+			await updateDoc(doc(db, 'graphs', graphToEdit.id), {
+				name: editGraphName.trim()
+			});
+			setGraphToEdit(null);
+			setEditGraphName('');
+		} catch (error) {
+			console.error('Error renaming graph:', error);
+			alert('Failed to rename graph.');
+		} finally {
+			setLoading(false);
+		}
+	};
 
 	return (
 		<Box
@@ -130,6 +207,7 @@ const HomeComponent = () => {
 							<Grid size={{ xs: 12, sm: 6, md: 4, lg: 3 }} key={graph._id}>
 								<Card
 									sx={{
+										position: 'relative', // Need this so the action buttons can overlap
 										borderRadius: 4,
 										boxShadow: '0 10px 15px -3px rgba(0,0,0,0.05)',
 										transition: 'transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out',
@@ -139,6 +217,45 @@ const HomeComponent = () => {
 										}
 									}}
 								>
+									{/* Edit/Delete Actions Overlay */}
+									<Box
+										sx={{
+											position: 'absolute',
+											top: 8,
+											right: 8,
+											display: 'flex',
+											gap: 0.5,
+											zIndex: 2
+										}}
+									>
+										<Tooltip title="Rename Graph">
+											<IconButton
+												size="small"
+												onClick={(e) => handleEditGraph(e, graph._id, graph.name)}
+												sx={{
+													bgcolor: 'rgba(255,255,255,0.7)',
+													backdropFilter: 'blur(4px)',
+													'&:hover': { bgcolor: 'white' }
+												}}
+											>
+												<EditIcon fontSize="small" color="primary" />
+											</IconButton>
+										</Tooltip>
+										<Tooltip title="Delete Graph">
+											<IconButton
+												size="small"
+												onClick={(e) => handleDeleteGraph(e, graph._id, graph.name)}
+												sx={{
+													bgcolor: 'rgba(255,255,255,0.7)',
+													backdropFilter: 'blur(4px)',
+													'&:hover': { bgcolor: 'white' }
+												}}
+											>
+												<DeleteIcon fontSize="small" color="error" />
+											</IconButton>
+										</Tooltip>
+									</Box>
+
 									<CardActionArea onClick={() => router.push(`/graph/${graph._id}`)}>
 										<CardMedia
 											component="div"
@@ -184,6 +301,83 @@ const HomeComponent = () => {
 					</Grid>
 				)}
 			</Box>
+
+			{/* Custom MUI Dialog for Deleting Graph */}
+			<Dialog
+				open={deleteDialogOpen}
+				onClose={() => setDeleteDialogOpen(false)}
+				PaperProps={{ sx: { borderRadius: 3, p: 1 } }}
+			>
+				<DialogTitle sx={{ fontWeight: 800 }}>Delete Graph</DialogTitle>
+				<DialogContent>
+					<DialogContentText>
+						Are you sure you want to delete the graph <b>"{graphToDelete?.name}"</b>? This action
+						cannot be undone.
+					</DialogContentText>
+				</DialogContent>
+				<DialogActions sx={{ p: 2 }}>
+					<Button
+						onClick={() => setDeleteDialogOpen(false)}
+						color="inherit"
+						sx={{ fontWeight: 600 }}
+					>
+						Cancel
+					</Button>
+					<Button
+						onClick={confirmDeleteGraph}
+						color="error"
+						variant="contained"
+						sx={{ fontWeight: 700, borderRadius: 2 }}
+					>
+						Delete Forever
+					</Button>
+				</DialogActions>
+			</Dialog>
+
+			{/* Custom MUI Dialog for Renaming Graph */}
+			<Dialog
+				open={editDialogOpen}
+				onClose={() => setEditDialogOpen(false)}
+				PaperProps={{ sx: { borderRadius: 3, p: 1, minWidth: { xs: 300, sm: 400 } } }}
+			>
+				<DialogTitle sx={{ fontWeight: 800 }}>Rename Graph</DialogTitle>
+				<DialogContent>
+					<DialogContentText sx={{ mb: 2 }}>
+						Provide a new name for your Turing Machine graph.
+					</DialogContentText>
+					<TextField
+						autoFocus
+						margin="dense"
+						id="name"
+						label="Graph Name"
+						type="text"
+						fullWidth
+						variant="outlined"
+						value={editGraphName}
+						onChange={(e) => setEditGraphName(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === 'Enter') {
+								e.preventDefault();
+								confirmEditGraph();
+							}
+						}}
+					/>
+				</DialogContent>
+				<DialogActions sx={{ p: 2 }}>
+					<Button onClick={() => setEditDialogOpen(false)} color="inherit" sx={{ fontWeight: 600 }}>
+						Cancel
+					</Button>
+					<Button
+						onClick={confirmEditGraph}
+						color="primary"
+						variant="contained"
+						sx={{ fontWeight: 700, borderRadius: 2 }}
+						disabled={!editGraphName.trim() || editGraphName.trim() === graphToEdit?.name}
+					>
+						Save Changes
+					</Button>
+				</DialogActions>
+			</Dialog>
 		</Box>
 	);
 };

@@ -17,9 +17,11 @@ import {
 	Select,
 	MenuItem,
 	Divider,
-	CircularProgress
+	CircularProgress,
+	Alert
 } from '@mui/material';
 import AbcIcon from '@mui/icons-material/Abc';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import AddIcon from '@mui/icons-material/Add';
 import CircleIcon from '@mui/icons-material/Circle';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -55,12 +57,17 @@ export default function GraphSidebar({
 	onStepSimulation,
 	onResetSimulation
 }: GraphSidebarProps) {
-	const [currentView, setCurrentView] = useState<'menu' | 'alphabet' | 'vertices' | 'simulation'>(
-		'menu'
-	);
+	const [currentView, setCurrentView] = useState<
+		'menu' | 'alphabet' | 'vertices' | 'simulation' | 'assistant'
+	>('menu');
 	const [newAlphabet, setNewAlphabet] = useState('');
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
+
+	// AI Assistant State
+	const [aiPrompt, setAiPrompt] = useState('');
+	const [aiLoading, setAiLoading] = useState(false);
+	const [aiError, setAiError] = useState('');
 
 	// Edge Creation Form State
 	const [edgeReadSymbol, setEdgeReadSymbol] = useState('blank');
@@ -340,6 +347,57 @@ export default function GraphSidebar({
 		}
 	};
 
+	const handleAiGenerate = async () => {
+		if (!aiPrompt.trim()) {
+			setAiError('Please enter a description for your Turing Machine.');
+			return;
+		}
+
+		setAiLoading(true);
+		setAiError('');
+
+		try {
+			const res = await fetch('/api/generate-graph', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ prompt: aiPrompt })
+			});
+
+			const data = await res.json();
+
+			if (!res.ok) {
+				throw new Error(data.error || 'Failed to generate graph via AI');
+			}
+
+			if (data.success && data.graph) {
+				const generatedGraph = data.graph;
+
+				// Validate structure roughly
+				if (!generatedGraph.vertices || !generatedGraph.edges) {
+					throw new Error('AI returned an invalid graph structure.');
+				}
+
+				const graphRef = doc(db, 'graphs', graph._id);
+				await updateDoc(graphRef, {
+					vertices: generatedGraph.vertices,
+					edges: generatedGraph.edges,
+					// Merge generated alphabet if provided, else keep existing
+					alphabet: generatedGraph.alphabet || displayAlphabets
+				});
+
+				setAiPrompt('');
+				setCurrentView('menu'); // Send user back to see the results
+			} else {
+				throw new Error('No graph returned from AI');
+			}
+		} catch (err: any) {
+			console.error('AI Generation Error:', err);
+			setAiError(err.message || 'There was an error generating the machine. Try again.');
+		} finally {
+			setAiLoading(false);
+		}
+	};
+
 	const outgoingEdges = (graph.edges || []).filter((e) => e.source === selectedNodeId);
 
 	return (
@@ -348,13 +406,15 @@ export default function GraphSidebar({
 				width: { xs: '100%', sm: 280 },
 				flexShrink: 0,
 				borderRight: { sm: '1px solid' },
-				borderBottom: { xs: '1px solid', sm: 'none' },
+				borderTop: { xs: '1px solid', sm: 'none' }, // Added border top on mobile since it's below the graph now
 				borderColor: 'divider',
 				bgcolor: 'rgba(255, 255, 255, 0.6)',
 				backdropFilter: 'blur(12px)',
 				display: 'flex',
 				flexDirection: 'column',
-				height: { sm: 'calc(100vh - 65px)' },
+				height: { xs: 'auto', sm: '100%' }, // Takes auto up to maxHeight on xs, full height on sm
+				maxHeight: { xs: '45dvh', sm: 'none' }, // Maximum 45% viewport height on mobile
+				overflowY: 'auto', // Allow scrolling within the sidebar on mobile
 				p: 2
 			}}
 		>
@@ -611,6 +671,37 @@ export default function GraphSidebar({
 						</ListItem>
 						<ListItem disablePadding sx={{ mb: 1 }}>
 							<Box
+								onClick={() => setCurrentView('assistant')}
+								sx={{
+									display: 'flex',
+									alignItems: 'center',
+									width: '100%',
+									px: 2,
+									py: 1.5,
+									borderRadius: 2,
+									cursor: 'pointer',
+									transition: 'background-color 0.2s',
+									bgcolor: 'secondary.50',
+									border: '1px solid',
+									borderColor: 'secondary.100',
+									'&:hover': { bgcolor: 'secondary.100' }
+								}}
+							>
+								<ListItemIcon sx={{ minWidth: 40, color: 'secondary.main' }}>
+									<AutoAwesomeIcon />
+								</ListItemIcon>
+								<ListItemText
+									primary="Gemini AI Builder"
+									primaryTypographyProps={{
+										variant: 'body2',
+										fontWeight: 700,
+										color: 'secondary.main'
+									}}
+								/>
+							</Box>
+						</ListItem>
+						<ListItem disablePadding sx={{ mb: 1 }}>
+							<Box
 								onClick={() => setCurrentView('simulation')}
 								sx={{
 									display: 'flex',
@@ -641,6 +732,95 @@ export default function GraphSidebar({
 							</Box>
 						</ListItem>
 					</List>
+				</>
+			) : currentView === 'assistant' ? (
+				<>
+					<Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+						<Button
+							size="small"
+							onClick={() => {
+								setCurrentView('menu');
+								setAiError('');
+								setAiPrompt('');
+							}}
+							sx={{ minWidth: 'auto', p: 0.5, mr: 1, color: 'text.secondary' }}
+						>
+							<Typography variant="body2" sx={{ fontWeight: 600 }}>
+								← Back
+							</Typography>
+						</Button>
+						<Typography
+							variant="overline"
+							sx={{ color: 'secondary.main', fontWeight: 800, letterSpacing: 1.5 }}
+						>
+							AI GRAPH BUILDER
+						</Typography>
+					</Box>
+
+					<Box sx={{ px: 1, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+						<Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+							Describe the Turing Machine you want to build. Gemini will generate the vertices and
+							edge transitions instantly.
+						</Typography>
+
+						<Box
+							sx={{
+								p: 3,
+								border: '1px dashed',
+								borderColor: 'divider',
+								borderRadius: 2,
+								textAlign: 'center',
+								bgcolor: 'rgba(0,0,0,0.02)'
+							}}
+						>
+							<Typography variant="subtitle2" color="text.primary" fontWeight={700} sx={{ mb: 1 }}>
+								AI Generation Disabled
+							</Typography>
+							<Typography variant="body2" color="text.secondary">
+								We are currently refining the AI model's ability to accurately handle complex
+								algorithms like multiplication. Coming soon!
+							</Typography>
+						</Box>
+
+						{/* 
+						{aiError && (
+							<Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+								{aiError}
+							</Alert>
+						)}
+
+						<TextField
+							fullWidth
+							multiline
+							minRows={4}
+							placeholder="e.g. Build a Turing Machine that computes f(x) = 2x where x is unary 1s."
+							variant="outlined"
+							value={aiPrompt}
+							onChange={(e) => setAiPrompt(e.target.value)}
+							disabled={aiLoading}
+							sx={{ mb: 3 }}
+						/>
+
+						<Button
+							variant="contained"
+							color="secondary"
+							fullWidth
+							startIcon={!aiLoading && <AutoAwesomeIcon />}
+							onClick={handleAiGenerate}
+							disabled={aiLoading || !aiPrompt.trim()}
+							sx={{
+								py: 1.5,
+								fontWeight: 800,
+								textTransform: 'none',
+								fontSize: '1rem',
+								boxShadow: '0 4px 14px 0 rgba(168, 85, 247, 0.39)',
+								borderRadius: 2
+							}}
+						>
+							{aiLoading ? <CircularProgress size={24} color="inherit" /> : 'Generate with Gemini'}
+						</Button> 
+						*/}
+					</Box>
 				</>
 			) : currentView === 'simulation' ? (
 				<>

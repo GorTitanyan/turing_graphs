@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { AppBar, Toolbar, Typography, Button, Box, useTheme, Avatar } from '@mui/material';
+import Image from 'next/image';
+import Link from 'next/link';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import { useAuth } from '@/context/AuthContext';
 import { usePathname } from 'next/navigation';
@@ -27,37 +29,42 @@ const Header = () => {
 			}}
 		>
 			<Toolbar sx={{ justifyContent: 'space-between', px: { xs: 2, sm: 4 } }}>
-				<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-					<Box
-						sx={{
-							width: 32,
-							height: 32,
-							borderRadius: 2,
-							background: 'linear-gradient(135deg, #4f46e5 0%, #a855f7 100%)',
-							display: 'flex',
-							alignItems: 'center',
-							justifyContent: 'center',
-							boxShadow: '0 4px 6px -1px rgba(99, 102, 241, 0.4)'
-						}}
-					>
-						<Typography variant="subtitle2" fontWeight={800} color="white">
-							TG
+				<Link href="/" style={{ textDecoration: 'none' }}>
+					<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer' }}>
+						<Box
+							sx={{
+								width: 48,
+								height: 48,
+								borderRadius: 2,
+								display: 'flex',
+								alignItems: 'center',
+								justifyContent: 'center',
+								overflow: 'hidden',
+								position: 'relative'
+							}}
+						>
+							<Image
+								src="/logo.png"
+								alt="Turing Graphs Logo"
+								fill
+								style={{ objectFit: 'contain' }}
+							/>
+						</Box>
+						<Typography
+							variant="h6"
+							component="div"
+							fontWeight={800}
+							sx={{
+								background: 'linear-gradient(to right, #1e293b, #475569)',
+								WebkitBackgroundClip: 'text',
+								WebkitTextFillColor: 'transparent',
+								letterSpacing: '-0.02em'
+							}}
+						>
+							Turing Graphs
 						</Typography>
 					</Box>
-					<Typography
-						variant="h6"
-						component="div"
-						fontWeight={800}
-						sx={{
-							background: 'linear-gradient(to right, #1e293b, #475569)',
-							WebkitBackgroundClip: 'text',
-							WebkitTextFillColor: 'transparent',
-							letterSpacing: '-0.02em'
-						}}
-					>
-						Turing Graphs
-					</Typography>
-				</Box>
+				</Link>
 
 				{user && (
 					<Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
