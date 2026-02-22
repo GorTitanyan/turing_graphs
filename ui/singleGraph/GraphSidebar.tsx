@@ -41,7 +41,7 @@ interface GraphSidebarProps {
 	selectedNodeId?: string | null;
 	setSelectedNodeId?: React.Dispatch<React.SetStateAction<string | null>>;
 	simulationStatus?: 'uninitialized' | 'idle' | 'running' | 'halted' | 'error';
-	onInitSimulation?: (x: number, y: number) => void;
+	onInitSimulation?: (x: string, y: string) => void;
 	onPlaySimulation?: () => void;
 	onPauseSimulation?: () => void;
 	onStepSimulation?: () => void;
@@ -971,7 +971,7 @@ export default function GraphSidebar({
 								fullWidth
 								variant="outlined"
 								size="small"
-								label="X (e.g. 5)"
+								label="X"
 								type="number"
 								InputProps={{ inputProps: { min: 0 } }}
 								value={simX}
@@ -982,7 +982,7 @@ export default function GraphSidebar({
 								fullWidth
 								variant="outlined"
 								size="small"
-								label="Y (e.g. 0)"
+								label="Y (Optional)"
 								type="number"
 								InputProps={{ inputProps: { min: 0 } }}
 								value={simY}
@@ -995,7 +995,7 @@ export default function GraphSidebar({
 								fullWidth
 								sx={{ fontWeight: 800, py: 1 }}
 								onClick={() => {
-									if (onInitSimulation) onInitSimulation(Number(simX) || 0, Number(simY) || 0);
+									if (onInitSimulation) onInitSimulation(simX, simY);
 								}}
 							>
 								Initialize Tape

@@ -219,7 +219,7 @@ export default function SingleGraphComponent({
 	}, [simState.currentVertex, setNodes]);
 
 	// Simulation Handlers
-	const handleInitSimulation = (x: number, y: number) => {
+	const handleInitSimulation = (xStr: string, yStr: string) => {
 		if (!activeGraph || !activeGraph.vertices || activeGraph.vertices.length === 0) {
 			setError('Please add at least one vertex to start the simulation.');
 			return;
@@ -227,12 +227,17 @@ export default function SingleGraphComponent({
 
 		const startVertex = activeGraph.vertices.find((v) => v.id === 'q0') || activeGraph.vertices[0];
 
+		const xVal = Number(xStr) || 0;
 		const newTape = ['Λ', 'Λ'];
-		for (let i = 0; i < x + 1; i++) newTape.push('1');
-		if (y > 0) {
+		for (let i = 0; i < xVal + 1; i++) newTape.push('1');
+
+		// Only add the Y block (and the separator) if the user actually typed something in the Y input
+		if (yStr.trim() !== '') {
+			const yVal = Number(yStr) || 0;
 			newTape.push('*');
-			for (let i = 0; i < y + 1; i++) newTape.push('1');
+			for (let i = 0; i < yVal + 1; i++) newTape.push('1');
 		}
+
 		newTape.push('Λ');
 		newTape.push('Λ');
 
