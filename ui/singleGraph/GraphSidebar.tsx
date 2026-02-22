@@ -18,8 +18,10 @@ import {
 	MenuItem,
 	Divider,
 	CircularProgress,
-	Alert
+	Alert,
+	Autocomplete
 } from '@mui/material';
+import { createFilterOptions } from '@mui/material/Autocomplete';
 import AbcIcon from '@mui/icons-material/Abc';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import AddIcon from '@mui/icons-material/Add';
@@ -44,6 +46,8 @@ interface GraphSidebarProps {
 	onPauseSimulation?: () => void;
 	onStepSimulation?: () => void;
 	onResetSimulation?: () => void;
+	onRenameGraph?: () => void;
+	onDeleteGraph?: () => void;
 }
 
 export default function GraphSidebar({
@@ -55,11 +59,14 @@ export default function GraphSidebar({
 	onPlaySimulation,
 	onPauseSimulation,
 	onStepSimulation,
-	onResetSimulation
+	onResetSimulation,
+	onRenameGraph,
+	onDeleteGraph
 }: GraphSidebarProps) {
 	const [currentView, setCurrentView] = useState<
 		'menu' | 'alphabet' | 'vertices' | 'simulation' | 'assistant'
 	>('menu');
+	const filter = createFilterOptions<string>();
 	const [newAlphabet, setNewAlphabet] = useState('');
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
@@ -70,8 +77,8 @@ export default function GraphSidebar({
 	const [aiError, setAiError] = useState('');
 
 	// Edge Creation Form State
-	const [edgeReadSymbol, setEdgeReadSymbol] = useState('blank');
-	const [edgeWriteSymbol, setEdgeWriteSymbol] = useState('blank');
+	const [edgeReadSymbol, setEdgeReadSymbol] = useState('Λ');
+	const [edgeWriteSymbol, setEdgeWriteSymbol] = useState('Λ');
 	const [edgeDirection, setEdgeDirection] = useState<'L' | 'R' | 'S'>('R');
 	const [edgeTargetNode, setEdgeTargetNode] = useState<string>('');
 	const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
@@ -85,8 +92,10 @@ export default function GraphSidebar({
 	const [simY, setSimY] = useState<string>('0');
 
 	// Fallback to defaults just in case old graphs don't have the array yet
-	const defaultAlphabets = ['blank', '1', '*'];
-	const displayAlphabets = graph.alphabet || defaultAlphabets;
+	const defaultAlphabets = ['Λ', '1', '*'];
+	const displayAlphabets = graph.alphabet
+		? Array.from(new Set(graph.alphabet.map((a) => (a === 'blank' ? 'Λ' : a))))
+		: defaultAlphabets;
 	const displayVertices = graph.vertices || [];
 
 	const handleAddAlphabet = async (e: React.FormEvent) => {
@@ -292,8 +301,8 @@ export default function GraphSidebar({
 
 	const resetForm = () => {
 		setEditingEdgeId(null);
-		setEdgeReadSymbol('blank');
-		setEdgeWriteSymbol('blank');
+		setEdgeReadSymbol('Λ');
+		setEdgeWriteSymbol('Λ');
 		setEdgeDirection('R');
 		setEdgeTargetNode('');
 	};
@@ -336,7 +345,24 @@ export default function GraphSidebar({
 			}
 
 			const graphRef = doc(db, 'graphs', graph._id);
-			await updateDoc(graphRef, { edges: currentEdges });
+
+			const newAlphabets = new Set(graph.alphabet || []);
+			let alphabetChanged = false;
+			if (edgeReadSymbol && !newAlphabets.has(edgeReadSymbol)) {
+				newAlphabets.add(edgeReadSymbol);
+				alphabetChanged = true;
+			}
+			if (edgeWriteSymbol && !newAlphabets.has(edgeWriteSymbol)) {
+				newAlphabets.add(edgeWriteSymbol);
+				alphabetChanged = true;
+			}
+
+			const updateData: any = { edges: currentEdges };
+			if (alphabetChanged) {
+				updateData.alphabet = Array.from(newAlphabets);
+			}
+
+			await updateDoc(graphRef, updateData);
 
 			resetForm();
 		} catch (err: any) {
@@ -526,35 +552,98 @@ export default function GraphSidebar({
 
 					<Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, flexGrow: 1 }}>
 						<FormControl fullWidth size="small">
-							<InputLabel id="read-symbol-label">When it reads...</InputLabel>
-							<Select
-								labelId="read-symbol-label"
+							<Autocomplete
+								freeSolo
+								options={displayAlphabets}
 								value={edgeReadSymbol}
-								label="When it reads..."
-								onChange={(e) => setEdgeReadSymbol(e.target.value)}
-							>
-								{displayAlphabets.map((symbol) => (
-									<MenuItem key={symbol} value={symbol}>
-										{symbol}
-									</MenuItem>
-								))}
-							</Select>
+								onChange={(_e: any, newValue: any) => {
+									if (typeof newValue === 'string') {
+										setEdgeReadSymbol(newValue);
+									} else if (newValue && (newValue as any).inputValue) {
+										setEdgeReadSymbol((newValue as any).inputValue);
+									} else {
+										setEdgeReadSymbol('Λ');
+									}
+								}}
+								filterOptions={(options: string[], params: any) => {
+									const filtered = filter(options, params);
+									const { inputValue } = params;
+									// Suggest the creation of a new value
+									const isExisting = options.some((option) => inputValue === option);
+									if (inputValue !== '' && !isExisting) {
+										filtered.push(`Add "${inputValue}"` as any);
+									}
+									return filtered;
+								}}
+								getOptionLabel={(option: any) => {
+									// e.g. value selected with "Add 'xxx'" option
+									if (typeof option === 'string') {
+										if (option.startsWith('Add "') && option.endsWith('"')) {
+											return option.slice(5, -1);
+										}
+										return option;
+									}
+									if ((option as any).inputValue) {
+										return (option as any).inputValue;
+									}
+									return option as string; // fallback
+								}}
+								onInputChange={(_e: any, newInputValue: string) => {
+									setEdgeReadSymbol(newInputValue || 'Λ');
+								}}
+								renderInput={(params: any) => (
+									<TextField {...params} label="When it reads..." variant="outlined" size="small" />
+								)}
+							/>
 						</FormControl>
 
 						<FormControl fullWidth size="small">
-							<InputLabel id="write-symbol-label">Change it with...</InputLabel>
-							<Select
-								labelId="write-symbol-label"
+							<Autocomplete
+								freeSolo
+								options={displayAlphabets}
 								value={edgeWriteSymbol}
-								label="Change it with..."
-								onChange={(e) => setEdgeWriteSymbol(e.target.value)}
-							>
-								{displayAlphabets.map((symbol) => (
-									<MenuItem key={symbol} value={symbol}>
-										{symbol}
-									</MenuItem>
-								))}
-							</Select>
+								onChange={(_e: any, newValue: any) => {
+									if (typeof newValue === 'string') {
+										setEdgeWriteSymbol(newValue);
+									} else if (newValue && (newValue as any).inputValue) {
+										setEdgeWriteSymbol((newValue as any).inputValue);
+									} else {
+										setEdgeWriteSymbol('Λ');
+									}
+								}}
+								filterOptions={(options: string[], params: any) => {
+									const filtered = filter(options, params);
+									const { inputValue } = params;
+									const isExisting = options.some((option) => inputValue === option);
+									if (inputValue !== '' && !isExisting) {
+										filtered.push(`Add "${inputValue}"` as any);
+									}
+									return filtered;
+								}}
+								getOptionLabel={(option: any) => {
+									if (typeof option === 'string') {
+										if (option.startsWith('Add "') && option.endsWith('"')) {
+											return option.slice(5, -1);
+										}
+										return option;
+									}
+									if ((option as any).inputValue) {
+										return (option as any).inputValue;
+									}
+									return option as string;
+								}}
+								onInputChange={(_e: any, newInputValue: string) => {
+									setEdgeWriteSymbol(newInputValue || 'Λ');
+								}}
+								renderInput={(params: any) => (
+									<TextField
+										{...params}
+										label="Change it with..."
+										variant="outlined"
+										size="small"
+									/>
+								)}
+							/>
 						</FormControl>
 
 						<FormControl fullWidth size="small">
@@ -607,18 +696,52 @@ export default function GraphSidebar({
 				</>
 			) : currentView === 'menu' ? (
 				<>
+					<Box
+						sx={{
+							p: 2,
+							display: 'flex',
+							alignItems: 'center',
+							justifyContent: 'space-between',
+							borderBottom: '1px solid',
+							borderColor: 'divider'
+						}}
+					>
+						<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+							<Typography
+								variant="h6"
+								fontWeight={800}
+								color="text.primary"
+								sx={{ wordBreak: 'break-word', lineHeight: 1.2 }}
+							>
+								{graph.name}
+							</Typography>
+						</Box>
+						<Box sx={{ display: 'flex', gap: 0.5 }}>
+							{onRenameGraph && (
+								<IconButton size="small" onClick={onRenameGraph} title="Rename Graph">
+									<EditIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+								</IconButton>
+							)}
+							{onDeleteGraph && (
+								<IconButton size="small" onClick={onDeleteGraph} title="Delete Graph" color="error">
+									<DeleteIcon fontSize="small" />
+								</IconButton>
+							)}
+						</Box>
+					</Box>
 					<Typography
 						variant="overline"
 						sx={{
-							px: 1,
-							mt: 1,
+							px: 2,
+							mt: 2,
 							color: 'text.secondary',
 							fontWeight: 800,
 							letterSpacing: 1.5,
-							mb: 2
+							mb: 1,
+							display: 'block'
 						}}
 					>
-						GRAPH MENU
+						OPTIONS
 					</Typography>
 					<List sx={{ px: 0 }}>
 						<ListItem disablePadding sx={{ mb: 1 }}>
@@ -763,26 +886,6 @@ export default function GraphSidebar({
 							edge transitions instantly.
 						</Typography>
 
-						<Box
-							sx={{
-								p: 3,
-								border: '1px dashed',
-								borderColor: 'divider',
-								borderRadius: 2,
-								textAlign: 'center',
-								bgcolor: 'rgba(0,0,0,0.02)'
-							}}
-						>
-							<Typography variant="subtitle2" color="text.primary" fontWeight={700} sx={{ mb: 1 }}>
-								AI Generation Disabled
-							</Typography>
-							<Typography variant="body2" color="text.secondary">
-								We are currently refining the AI model's ability to accurately handle complex
-								algorithms like multiplication. Coming soon!
-							</Typography>
-						</Box>
-
-						{/* 
 						{aiError && (
 							<Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
 								{aiError}
@@ -814,12 +917,21 @@ export default function GraphSidebar({
 								textTransform: 'none',
 								fontSize: '1rem',
 								boxShadow: '0 4px 14px 0 rgba(168, 85, 247, 0.39)',
-								borderRadius: 2
+								borderRadius: 2,
+								mb: 2
 							}}
 						>
 							{aiLoading ? <CircularProgress size={24} color="inherit" /> : 'Generate with Gemini'}
-						</Button> 
-						*/}
+						</Button>
+
+						<Typography
+							variant="caption"
+							color="text.secondary"
+							sx={{ textAlign: 'center', opacity: 0.8 }}
+						>
+							Gemini models can make mistakes on complex logic. Please verify the generated state
+							machine.
+						</Typography>
 					</Box>
 				</>
 			) : currentView === 'simulation' ? (
@@ -1163,6 +1275,11 @@ export default function GraphSidebar({
 									return (
 										<ListItem key={vertex.id} disablePadding sx={{ mb: 1 }}>
 											<Box
+												onClick={() => {
+													if (!isEditing && setSelectedNodeId) {
+														setSelectedNodeId(vertex.id);
+													}
+												}}
 												sx={{
 													display: 'flex',
 													alignItems: 'center',
@@ -1174,6 +1291,7 @@ export default function GraphSidebar({
 													border: '1px solid',
 													borderColor: isEditing ? 'primary.main' : 'divider',
 													transition: 'all 0.2s',
+													cursor: isEditing ? 'default' : 'pointer',
 													'&:hover': {
 														bgcolor: isEditing ? 'transparent' : 'rgba(0,0,0,0.02)'
 													}
@@ -1252,7 +1370,8 @@ export default function GraphSidebar({
 																size="small"
 																color="primary"
 																disabled={loading}
-																onClick={() => {
+																onClick={(e) => {
+																	e.stopPropagation();
 																	setEditingVertexId(vertex.id);
 																	setEditingVertexName(vertex.id);
 																	setError('');
@@ -1265,7 +1384,10 @@ export default function GraphSidebar({
 																size="small"
 																color="error"
 																disabled={loading}
-																onClick={() => handleDeleteVertex(vertex.id)}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	handleDeleteVertex(vertex.id);
+																}}
 															>
 																<DeleteIcon fontSize="small" />
 															</IconButton>

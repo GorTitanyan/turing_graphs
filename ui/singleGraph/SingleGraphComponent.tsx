@@ -227,19 +227,19 @@ export default function SingleGraphComponent({
 
 		const startVertex = activeGraph.vertices.find((v) => v.id === 'q0') || activeGraph.vertices[0];
 
-		const newTape = ['blank', 'blank'];
+		const newTape = ['Λ', 'Λ'];
 		for (let i = 0; i < x + 1; i++) newTape.push('1');
 		if (y > 0) {
 			newTape.push('*');
 			for (let i = 0; i < y + 1; i++) newTape.push('1');
 		}
-		newTape.push('blank');
-		newTape.push('blank');
+		newTape.push('Λ');
+		newTape.push('Λ');
 
 		setSimState({
 			status: 'idle',
 			tape: newTape,
-			headIndex: 2, // Points to the first '1' (or first 'blank' if x=0)
+			headIndex: 2, // Points to the first '1' (or first 'Λ' if x=0)
 			currentVertex: startVertex.id,
 			stepCount: 0
 		});
@@ -251,7 +251,7 @@ export default function SingleGraphComponent({
 			if (prev.stepCount > 10000) return { ...prev, status: 'error' };
 
 			let { tape, headIndex, currentVertex, stepCount } = prev;
-			const currentSymbol = tape[headIndex] || 'blank';
+			const currentSymbol = tape[headIndex] || 'Λ';
 
 			// Find transition
 			const edge = activeGraph?.edges?.find(
@@ -271,12 +271,12 @@ export default function SingleGraphComponent({
 
 			// Dynamically grow tape to the left
 			if (newHeadIndex < 0) {
-				newTape.unshift('blank');
+				newTape.unshift('Λ');
 				newHeadIndex = 0;
 			}
 			// Dynamically grow tape to the right
 			else if (newHeadIndex >= newTape.length) {
-				newTape.push('blank');
+				newTape.push('Λ');
 			}
 
 			return {
@@ -634,6 +634,8 @@ export default function SingleGraphComponent({
 					onPauseSimulation={handlePauseSimulation}
 					onStepSimulation={handleStepSimulation}
 					onResetSimulation={handleResetSimulation}
+					onRenameGraph={() => setRenameGraphOpen(true)}
+					onDeleteGraph={() => setDeleteGraphOpen(true)}
 				/>
 			) : (
 				<Box
@@ -674,60 +676,6 @@ export default function SingleGraphComponent({
 					</Box>
 				) : activeGraph ? (
 					<Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
-						{/* Workspace Header Dashboard */}
-						<Box
-							sx={{
-								p: { xs: 2, sm: 4 },
-								pb: { xs: 1, sm: 2 },
-								bgcolor: 'white',
-								borderBottom: '1px solid',
-								borderColor: 'divider',
-								zIndex: 10,
-								display: 'flex',
-								justifyContent: 'space-between',
-								alignItems: 'center'
-							}}
-						>
-							<Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-								<Box>
-									<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-										<Typography
-											variant="h5"
-											fontWeight={800}
-											color="text.primary"
-											sx={{ fontSize: { xs: '1.25rem', md: '2.125rem' } }}
-										>
-											{activeGraph.name}
-										</Typography>
-										<Tooltip title="Rename Graph">
-											<IconButton size="small" onClick={() => setRenameGraphOpen(true)}>
-												<EditIcon fontSize="small" sx={{ color: 'text.secondary' }} />
-											</IconButton>
-										</Tooltip>
-									</Box>
-									<Typography
-										variant="body2"
-										color="text.secondary"
-										fontWeight={500}
-										mt={2}
-										sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}
-									>
-										Turing Machine Designer
-									</Typography>
-								</Box>
-							</Box>
-
-							<Button
-								variant="outlined"
-								color="error"
-								startIcon={<DeleteIcon />}
-								onClick={() => setDeleteGraphOpen(true)}
-								sx={{ fontWeight: 600, borderRadius: 2, textTransform: 'none' }}
-							>
-								Delete Graph
-							</Button>
-						</Box>
-
 						{/* Workspace Board */}
 						<Box sx={{ flexGrow: 1, position: 'relative' }}>
 							{/* Tape Viewer UI */}
@@ -766,7 +714,7 @@ export default function SingleGraphComponent({
 												transition: 'background-color 0.2s'
 											}}
 										>
-											{symbol === 'blank' ? 'B' : symbol}
+											{symbol === 'Λ' ? 'Λ' : symbol}
 										</Box>
 									))}
 								</Box>

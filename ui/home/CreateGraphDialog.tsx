@@ -55,7 +55,7 @@ export default function CreateGraphDialog({ open, onClose }: CreateGraphDialogPr
 				_id: graphId,
 				name: name.trim(),
 				user_id: user.uid,
-				alphabet: ['blank', '1', '*'],
+				alphabet: ['Λ', '1', '*'],
 				vertices: [],
 				edges: [],
 				createdAt: new Date().toISOString() // Good practice to have a timestamp
