@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Image from 'next/image';
 
@@ -30,6 +30,8 @@ import {
 	signInWithEmailAndPassword,
 	createUserWithEmailAndPassword,
 	signInWithPopup,
+	signInWithRedirect,
+	getRedirectResult,
 	GoogleAuthProvider,
 	getAdditionalUserInfo
 } from 'firebase/auth';
@@ -45,6 +47,30 @@ export default function AuthComponent() {
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState('');
 	const router = useRouter();
+
+	useEffect(() => {
+		const checkRedirect = async () => {
+			try {
+				const result = await getRedirectResult(auth);
+				if (result) {
+					setLoading(true);
+					const additionalInfo = getAdditionalUserInfo(result);
+					if (additionalInfo?.isNewUser) {
+						const user = result.user;
+						await setDoc(doc(db, 'users', user.uid), {
+							email: user.email,
+							createdAt: serverTimestamp()
+						});
+					}
+					router.push('/');
+				}
+			} catch (err: any) {
+				console.error('Redirect result error:', err);
+				setError(err.message || 'Google authentication failed');
+			}
+		};
+		checkRedirect();
+	}, [router]);
 
 	const handleEmailAuth = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -89,12 +115,21 @@ export default function AuthComponent() {
 			}
 
 			router.push('/');
-
-			// Depending on your routing, handle redirect here if necessary
-		} catch (err: any) {
-			setError(err.message || 'Google authentication failed');
-		} finally {
 			setLoading(false);
+		} catch (err: any) {
+			if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/popup-blocked') {
+				try {
+					const provider = new GoogleAuthProvider();
+					await signInWithRedirect(auth, provider);
+					// Do not set loading to false here, because we are redirecting away
+				} catch (redirectErr: any) {
+					setError(redirectErr.message || 'Google authentication redirect failed');
+					setLoading(false);
+				}
+			} else {
+				setError(err.message || 'Google authentication failed');
+				setLoading(false);
+			}
 		}
 	};
 
