@@ -41,7 +41,7 @@ interface GraphSidebarProps {
 	selectedNodeId?: string | null;
 	setSelectedNodeId?: React.Dispatch<React.SetStateAction<string | null>>;
 	simulationStatus?: 'uninitialized' | 'idle' | 'running' | 'halted' | 'error';
-	onInitSimulation?: (x: string, y: string) => void;
+	onInitSimulation?: (x: string, y: string, z: string) => void;
 	onPlaySimulation?: () => void;
 	onPauseSimulation?: () => void;
 	onStepSimulation?: () => void;
@@ -90,6 +90,7 @@ export default function GraphSidebar({
 	// Simulation State (Input Values)
 	const [simX, setSimX] = useState<string>('5');
 	const [simY, setSimY] = useState<string>('0');
+	const [simZ, setSimZ] = useState<string>('');
 
 	// Fallback to defaults just in case old graphs don't have the array yet
 	const defaultAlphabets = ['Λ', '1', '*'];
@@ -964,8 +965,8 @@ export default function GraphSidebar({
 								color="text.secondary"
 								sx={{ mb: 2, fontStyle: 'italic' }}
 							>
-								Enter the values for X and Y to initialize the tape with unary numbers separated by
-								an '*'.
+								Enter the values for X, Y, and Z to initialize the tape with unary numbers separated
+								by an '*'.
 							</Typography>
 							<TextField
 								fullWidth
@@ -987,6 +988,17 @@ export default function GraphSidebar({
 								InputProps={{ inputProps: { min: 0 } }}
 								value={simY}
 								onChange={(e) => setSimY(e.target.value)}
+								sx={{ mb: 2 }}
+							/>
+							<TextField
+								fullWidth
+								variant="outlined"
+								size="small"
+								label="Z (Optional)"
+								type="number"
+								InputProps={{ inputProps: { min: 0 } }}
+								value={simZ}
+								onChange={(e) => setSimZ(e.target.value)}
 								sx={{ mb: 3 }}
 							/>
 							<Button
@@ -995,7 +1007,7 @@ export default function GraphSidebar({
 								fullWidth
 								sx={{ fontWeight: 800, py: 1 }}
 								onClick={() => {
-									if (onInitSimulation) onInitSimulation(simX, simY);
+									if (onInitSimulation) onInitSimulation(simX, simY, simZ);
 								}}
 							>
 								Initialize Tape

@@ -219,7 +219,7 @@ export default function SingleGraphComponent({
 	}, [simState.currentVertex, setNodes]);
 
 	// Simulation Handlers
-	const handleInitSimulation = (xStr: string, yStr: string) => {
+	const handleInitSimulation = (xStr: string, yStr: string, zStr: string) => {
 		if (!activeGraph || !activeGraph.vertices || activeGraph.vertices.length === 0) {
 			setError('Please add at least one vertex to start the simulation.');
 			return;
@@ -236,6 +236,13 @@ export default function SingleGraphComponent({
 			const yVal = Number(yStr) || 0;
 			newTape.push('*');
 			for (let i = 0; i < yVal + 1; i++) newTape.push('1');
+		}
+
+		// Only add the Z block (and the separator) if the user actually typed something in the Z input
+		if (zStr.trim() !== '') {
+			const zVal = Number(zStr) || 0;
+			newTape.push('*');
+			for (let i = 0; i < zVal + 1; i++) newTape.push('1');
 		}
 
 		newTape.push('Λ');
