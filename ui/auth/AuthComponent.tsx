@@ -58,6 +58,7 @@ export default function AuthComponent() {
 					if (additionalInfo?.isNewUser) {
 						const user = result.user;
 						await setDoc(doc(db, 'users', user.uid), {
+							_id: user.uid,
 							email: user.email,
 							createdAt: serverTimestamp()
 						});
@@ -85,6 +86,7 @@ export default function AuthComponent() {
 				const userCredential = await createUserWithEmailAndPassword(auth, email, password);
 				const user = userCredential.user;
 				await setDoc(doc(db, 'users', user.uid), {
+					_id: user.uid,
 					email: user.email,
 					createdAt: serverTimestamp()
 				});
@@ -109,6 +111,7 @@ export default function AuthComponent() {
 			if (additionalInfo?.isNewUser) {
 				const user = result.user;
 				await setDoc(doc(db, 'users', user.uid), {
+					_id: user.uid,
 					email: user.email,
 					createdAt: serverTimestamp()
 				});
