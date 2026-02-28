@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
 	Box,
 	Button,
@@ -32,9 +32,35 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import PublicIcon from '@mui/icons-material/Public';
+import LockIcon from '@mui/icons-material/Lock';
+import GroupIcon from '@mui/icons-material/Group';
+import StarRateIcon from '@mui/icons-material/StarRate';
+import RateReviewIcon from '@mui/icons-material/RateReview';
 import { Graph, TuringEdge } from '../home/HomeComponent';
-import { doc, updateDoc } from 'firebase/firestore';
+import {
+	doc,
+	updateDoc,
+	collection,
+	addDoc,
+	query,
+	where,
+	orderBy,
+	onSnapshot,
+	serverTimestamp
+} from 'firebase/firestore';
 import { db } from '../../firebaseConfigs';
+import { useAuth } from '@/context/AuthContext';
+
+interface Review {
+	id: string;
+	graph_id: string;
+	user_id: string;
+	user_email: string;
+	rating: number; // 1-4
+	comment: string;
+	createdAt: any;
+}
 
 interface GraphSidebarProps {
 	graph: Graph;
@@ -48,6 +74,7 @@ interface GraphSidebarProps {
 	onResetSimulation?: () => void;
 	onRenameGraph?: () => void;
 	onDeleteGraph?: () => void;
+	readOnly?: boolean;
 }
 
 export default function GraphSidebar({
@@ -61,11 +88,17 @@ export default function GraphSidebar({
 	onStepSimulation,
 	onResetSimulation,
 	onRenameGraph,
-	onDeleteGraph
+	onDeleteGraph,
+	readOnly = false
 }: GraphSidebarProps) {
 	const [currentView, setCurrentView] = useState<
-		'menu' | 'alphabet' | 'vertices' | 'simulation' | 'assistant'
-	>('menu');
+		'menu' | 'alphabet' | 'vertices' | 'simulation' | 'assistant' | 'reviews'
+	>(readOnly ? 'simulation' : 'menu');
+	const { user } = useAuth();
+	const [reviews, setReviews] = useState<Review[]>([]);
+	const [newRating, setNewRating] = useState<number>(0);
+	const [newComment, setNewComment] = useState('');
+	const [reviewLoading, setReviewLoading] = useState(false);
 	const filter = createFilterOptions<string>();
 	const [newAlphabet, setNewAlphabet] = useState('');
 	const [loading, setLoading] = useState(false);
@@ -129,6 +162,81 @@ export default function GraphSidebar({
 		} catch (err: any) {
 			console.error('Failed to add alphabet:', err);
 			setError(err.message || 'Failed to update graph');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	useEffect(() => {
+		if (!graph._id) return;
+
+		const q = query(
+			collection(db, 'graph_reviews'),
+			where('graph_id', '==', graph._id),
+			orderBy('createdAt', 'desc')
+		);
+
+		const unsubscribe = onSnapshot(
+			q,
+			(snapshot) => {
+				const fetchedReviews: Review[] = [];
+				snapshot.forEach((doc) => {
+					fetchedReviews.push({ id: doc.id, ...doc.data() } as Review);
+				});
+				setReviews(fetchedReviews);
+			},
+			(err) => {
+				console.error('Failed to fetch reviews:', err);
+			}
+		);
+
+		return () => unsubscribe();
+	}, [graph._id]);
+
+	const handleSaveReview = async () => {
+		if (!user || newRating === 0) return;
+		setReviewLoading(true);
+		setError('');
+		try {
+			// Check if user already reviewed
+			const alreadyReviewed = reviews.some((r) => r.user_id === user.uid);
+			if (alreadyReviewed) {
+				setError('You have already reviewed this graph.');
+				setReviewLoading(false);
+				return;
+			}
+
+			await addDoc(collection(db, 'graph_reviews'), {
+				graph_id: graph._id,
+				user_id: user.uid,
+				user_email: user.email,
+				rating: newRating,
+				comment: newComment.trim(),
+				createdAt: serverTimestamp()
+			});
+			setNewRating(0);
+			setNewComment('');
+		} catch (err: any) {
+			console.error('Failed to save review:', err);
+			setError(err.message || 'Failed to save your review');
+		} finally {
+			setReviewLoading(false);
+		}
+	};
+
+	const handleVisibilityChange = async (newVisibility: 'private' | 'friends' | 'public') => {
+		if (readOnly) return;
+		setLoading(true);
+		setError('');
+		try {
+			const graphRef = doc(db, 'graphs', graph._id);
+			await updateDoc(graphRef, {
+				visibility: newVisibility,
+				is_public: newVisibility === 'public' // keep legacy sync
+			});
+		} catch (err: any) {
+			console.error('Failed to update visibility:', err);
+			setError(err.message || 'Failed to update visibility');
 		} finally {
 			setLoading(false);
 		}
@@ -467,7 +575,10 @@ export default function GraphSidebar({
 					<Divider sx={{ mb: 3 }} />
 
 					<Typography variant="body2" color="text.secondary" sx={{ mb: 3, fontWeight: 500 }}>
-						View or manage transition rules originating from node <b>{selectedNodeId}</b>.
+						{readOnly
+							? `View transition rules originating from node `
+							: `View or manage transition rules originating from node `}
+						<b>{selectedNodeId}</b>.
 					</Typography>
 
 					{outgoingEdges.length > 0 && (
@@ -503,23 +614,27 @@ export default function GraphSidebar({
 											</Typography>
 										</Box>
 										<Box>
-											<IconButton
-												size="small"
-												color="primary"
-												onClick={() => handleEditEdge(edge)}
-												disabled={loading}
-												sx={{ mr: 0.5 }}
-											>
-												<EditIcon fontSize="small" />
-											</IconButton>
-											<IconButton
-												size="small"
-												color="error"
-												onClick={() => handleDeleteEdge(edge.id)}
-												disabled={loading}
-											>
-												<DeleteIcon fontSize="small" />
-											</IconButton>
+											{!readOnly && (
+												<>
+													<IconButton
+														size="small"
+														color="primary"
+														onClick={() => handleEditEdge(edge)}
+														disabled={loading}
+														sx={{ mr: 0.5 }}
+													>
+														<EditIcon fontSize="small" />
+													</IconButton>
+													<IconButton
+														size="small"
+														color="error"
+														onClick={() => handleDeleteEdge(edge.id)}
+														disabled={loading}
+													>
+														<DeleteIcon fontSize="small" />
+													</IconButton>
+												</>
+											)}
 										</Box>
 									</ListItem>
 								))}
@@ -527,172 +642,374 @@ export default function GraphSidebar({
 						</Box>
 					)}
 
-					<Divider sx={{ mb: 3 }} />
+					{!readOnly && (
+						<>
+							<Divider sx={{ mb: 3 }} />
 
-					<Box
-						sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}
-					>
+							<Box
+								sx={{
+									display: 'flex',
+									justifyContent: 'space-between',
+									alignItems: 'center',
+									mb: 2
+								}}
+							>
+								<Typography
+									variant="overline"
+									sx={{ color: 'text.secondary', fontWeight: 800, mb: 0, display: 'block' }}
+								>
+									{editingEdgeId ? 'EDIT TRANSITION' : 'ADD NEW TRANSITION'}
+								</Typography>
+								{editingEdgeId && (
+									<Button size="small" onClick={resetForm} sx={{ textTransform: 'none' }}>
+										Cancel Edit
+									</Button>
+								)}
+							</Box>
+
+							{error && (
+								<Typography variant="caption" color="error" sx={{ mb: 2, display: 'block' }}>
+									{error}
+								</Typography>
+							)}
+
+							<Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, flexGrow: 1 }}>
+								<FormControl fullWidth size="small">
+									<Autocomplete
+										freeSolo
+										options={displayAlphabets}
+										value={edgeReadSymbol}
+										onChange={(_e: any, newValue: any) => {
+											if (typeof newValue === 'string') {
+												setEdgeReadSymbol(newValue);
+											} else if (newValue && (newValue as any).inputValue) {
+												setEdgeReadSymbol((newValue as any).inputValue);
+											} else {
+												setEdgeReadSymbol('Λ');
+											}
+										}}
+										filterOptions={(options: string[], params: any) => {
+											const filtered = filter(options, params);
+											const { inputValue } = params;
+											// Suggest the creation of a new value
+											const isExisting = options.some((option) => inputValue === option);
+											if (inputValue !== '' && !isExisting) {
+												filtered.push(`Add ${inputValue}` as any);
+											}
+											return filtered;
+										}}
+										getOptionLabel={(option: any) => {
+											// e.g. value selected with "Add xxx" option
+											if (typeof option === 'string') {
+												if (option.startsWith('Add ')) {
+													return option.slice(4);
+												}
+												return option;
+											}
+											if ((option as any).inputValue) {
+												return (option as any).inputValue;
+											}
+											return option as string; // fallback
+										}}
+										onInputChange={(_e: any, newInputValue: string) => {
+											setEdgeReadSymbol(newInputValue || 'Λ');
+										}}
+										renderInput={(params: any) => (
+											<TextField
+												{...params}
+												label="When it reads..."
+												variant="outlined"
+												size="small"
+											/>
+										)}
+									/>
+								</FormControl>
+
+								<FormControl fullWidth size="small">
+									<Autocomplete
+										freeSolo
+										options={displayAlphabets}
+										value={edgeWriteSymbol}
+										onChange={(_e: any, newValue: any) => {
+											if (typeof newValue === 'string') {
+												setEdgeWriteSymbol(newValue);
+											} else if (newValue && (newValue as any).inputValue) {
+												setEdgeWriteSymbol((newValue as any).inputValue);
+											} else {
+												setEdgeWriteSymbol('Λ');
+											}
+										}}
+										filterOptions={(options: string[], params: any) => {
+											const filtered = filter(options, params);
+											const { inputValue } = params;
+											const isExisting = options.some((option) => inputValue === option);
+											if (inputValue !== '' && !isExisting) {
+												filtered.push(`Add ${inputValue}` as any);
+											}
+											return filtered;
+										}}
+										getOptionLabel={(option: any) => {
+											if (typeof option === 'string') {
+												if (option.startsWith('Add ')) {
+													return option.slice(4);
+												}
+												return option;
+											}
+											if ((option as any).inputValue) {
+												return (option as any).inputValue;
+											}
+											return option as string;
+										}}
+										onInputChange={(_e: any, newInputValue: string) => {
+											setEdgeWriteSymbol(newInputValue || 'Λ');
+										}}
+										renderInput={(params: any) => (
+											<TextField
+												{...params}
+												label="Change it with..."
+												variant="outlined"
+												size="small"
+											/>
+										)}
+									/>
+								</FormControl>
+
+								<FormControl fullWidth size="small">
+									<InputLabel id="direction-label">Go direction...</InputLabel>
+									<Select
+										labelId="direction-label"
+										value={edgeDirection}
+										label="Go direction..."
+										onChange={(e) => setEdgeDirection(e.target.value as 'L' | 'R' | 'S')}
+									>
+										<MenuItem value="L">Left (L)</MenuItem>
+										<MenuItem value="R">Right (R)</MenuItem>
+										<MenuItem value="S">Stay (S)</MenuItem>
+									</Select>
+								</FormControl>
+
+								<FormControl fullWidth size="small">
+									<InputLabel id="target-node-label">And redirect to...</InputLabel>
+									<Select
+										labelId="target-node-label"
+										value={edgeTargetNode}
+										label="And redirect to..."
+										onChange={(e) => setEdgeTargetNode(e.target.value)}
+									>
+										{displayVertices.map((v) => (
+											<MenuItem key={v.id} value={v.id}>
+												{v.id}
+											</MenuItem>
+										))}
+									</Select>
+								</FormControl>
+
+								<Button
+									variant="contained"
+									color="primary"
+									fullWidth
+									sx={{ fontWeight: 800, py: 1 }}
+									onClick={handleSaveEdge}
+									disabled={loading || !edgeTargetNode}
+								>
+									{loading ? (
+										<CircularProgress size={24} color="inherit" />
+									) : editingEdgeId ? (
+										'Update Transition'
+									) : (
+										'Save Transition'
+									)}
+								</Button>
+							</Box>
+						</>
+					)}
+				</>
+			) : currentView === 'reviews' ? (
+				<>
+					<Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+						<Button
+							size="small"
+							onClick={() => {
+								setCurrentView('menu');
+								setError('');
+							}}
+							sx={{ minWidth: 'auto', p: 0.5, mr: 1, color: 'text.secondary' }}
+						>
+							<Typography variant="body2" sx={{ fontWeight: 600 }}>
+								← Back
+							</Typography>
+						</Button>
 						<Typography
 							variant="overline"
-							sx={{ color: 'text.secondary', fontWeight: 800, mb: 0, display: 'block' }}
+							sx={{ color: 'text.primary', fontWeight: 800, letterSpacing: 1.5 }}
 						>
-							{editingEdgeId ? 'EDIT TRANSITION' : 'ADD NEW TRANSITION'}
+							COMMUNITY REVIEWS
 						</Typography>
-						{editingEdgeId && (
-							<Button size="small" onClick={resetForm} sx={{ textTransform: 'none' }}>
-								Cancel Edit
-							</Button>
-						)}
 					</Box>
 
-					{error && (
-						<Typography variant="caption" color="error" sx={{ mb: 2, display: 'block' }}>
-							{error}
+					<Box
+						sx={{
+							px: 1,
+							display: 'flex',
+							flexDirection: 'column',
+							height: '100%',
+							overflow: 'hidden'
+						}}
+					>
+						{/* Review Submission Form (only for non-owners who haven't reviewed) */}
+						{readOnly && user && !reviews.some((r) => r.user_id === user.uid) && (
+							<Box
+								sx={{
+									p: 2,
+									mb: 3,
+									borderRadius: 3,
+									bgcolor: 'rgba(0,0,0,0.02)',
+									border: '1px solid',
+									borderColor: 'divider'
+								}}
+							>
+								<Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1.5 }}>
+									Rate this solution
+								</Typography>
+
+								<FormControl fullWidth size="small" sx={{ mb: 2 }}>
+									<InputLabel id="rating-label">Your Verdict</InputLabel>
+									<Select
+										labelId="rating-label"
+										value={newRating}
+										label="Your Verdict"
+										onChange={(e) => setNewRating(Number(e.target.value))}
+									>
+										<MenuItem value={4}>Best solution</MenuItem>
+										<MenuItem value={3}>Correct, but can be improved</MenuItem>
+										<MenuItem value={2}>Works in some cases</MenuItem>
+										<MenuItem value={1}>Fully wrong</MenuItem>
+									</Select>
+								</FormControl>
+
+								<TextField
+									fullWidth
+									multiline
+									rows={2}
+									placeholder="Leave a comment... (optional)"
+									variant="outlined"
+									size="small"
+									value={newComment}
+									onChange={(e) => setNewComment(e.target.value)}
+									sx={{ mb: 2 }}
+								/>
+
+								{error && (
+									<Typography variant="caption" color="error" sx={{ mb: 1.5, display: 'block' }}>
+										{error}
+									</Typography>
+								)}
+
+								<Button
+									variant="contained"
+									fullWidth
+									onClick={handleSaveReview}
+									disabled={reviewLoading || newRating === 0}
+									sx={{ fontWeight: 800, textTransform: 'none' }}
+								>
+									{reviewLoading ? <CircularProgress size={20} color="inherit" /> : 'Submit Review'}
+								</Button>
+							</Box>
+						)}
+
+						<Typography variant="overline" sx={{ fontWeight: 800, color: 'text.secondary', mb: 1 }}>
+							{reviews.length > 0 ? `LATEST REVIEWS (${reviews.length})` : 'LATEST REVIEWS'}
 						</Typography>
-					)}
 
-					<Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, flexGrow: 1 }}>
-						<FormControl fullWidth size="small">
-							<Autocomplete
-								freeSolo
-								options={displayAlphabets}
-								value={edgeReadSymbol}
-								onChange={(_e: any, newValue: any) => {
-									if (typeof newValue === 'string') {
-										setEdgeReadSymbol(newValue);
-									} else if (newValue && (newValue as any).inputValue) {
-										setEdgeReadSymbol((newValue as any).inputValue);
-									} else {
-										setEdgeReadSymbol('Λ');
-									}
-								}}
-								filterOptions={(options: string[], params: any) => {
-									const filtered = filter(options, params);
-									const { inputValue } = params;
-									// Suggest the creation of a new value
-									const isExisting = options.some((option) => inputValue === option);
-									if (inputValue !== '' && !isExisting) {
-										filtered.push(`Add "${inputValue}"` as any);
-									}
-									return filtered;
-								}}
-								getOptionLabel={(option: any) => {
-									// e.g. value selected with "Add 'xxx'" option
-									if (typeof option === 'string') {
-										if (option.startsWith('Add "') && option.endsWith('"')) {
-											return option.slice(5, -1);
-										}
-										return option;
-									}
-									if ((option as any).inputValue) {
-										return (option as any).inputValue;
-									}
-									return option as string; // fallback
-								}}
-								onInputChange={(_e: any, newInputValue: string) => {
-									setEdgeReadSymbol(newInputValue || 'Λ');
-								}}
-								renderInput={(params: any) => (
-									<TextField {...params} label="When it reads..." variant="outlined" size="small" />
-								)}
-							/>
-						</FormControl>
-
-						<FormControl fullWidth size="small">
-							<Autocomplete
-								freeSolo
-								options={displayAlphabets}
-								value={edgeWriteSymbol}
-								onChange={(_e: any, newValue: any) => {
-									if (typeof newValue === 'string') {
-										setEdgeWriteSymbol(newValue);
-									} else if (newValue && (newValue as any).inputValue) {
-										setEdgeWriteSymbol((newValue as any).inputValue);
-									} else {
-										setEdgeWriteSymbol('Λ');
-									}
-								}}
-								filterOptions={(options: string[], params: any) => {
-									const filtered = filter(options, params);
-									const { inputValue } = params;
-									const isExisting = options.some((option) => inputValue === option);
-									if (inputValue !== '' && !isExisting) {
-										filtered.push(`Add "${inputValue}"` as any);
-									}
-									return filtered;
-								}}
-								getOptionLabel={(option: any) => {
-									if (typeof option === 'string') {
-										if (option.startsWith('Add "') && option.endsWith('"')) {
-											return option.slice(5, -1);
-										}
-										return option;
-									}
-									if ((option as any).inputValue) {
-										return (option as any).inputValue;
-									}
-									return option as string;
-								}}
-								onInputChange={(_e: any, newInputValue: string) => {
-									setEdgeWriteSymbol(newInputValue || 'Λ');
-								}}
-								renderInput={(params: any) => (
-									<TextField
-										{...params}
-										label="Change it with..."
-										variant="outlined"
-										size="small"
-									/>
-								)}
-							/>
-						</FormControl>
-
-						<FormControl fullWidth size="small">
-							<InputLabel id="direction-label">Go direction...</InputLabel>
-							<Select
-								labelId="direction-label"
-								value={edgeDirection}
-								label="Go direction..."
-								onChange={(e) => setEdgeDirection(e.target.value as 'L' | 'R' | 'S')}
-							>
-								<MenuItem value="L">Left (L)</MenuItem>
-								<MenuItem value="R">Right (R)</MenuItem>
-								<MenuItem value="S">Stay (S)</MenuItem>
-							</Select>
-						</FormControl>
-
-						<FormControl fullWidth size="small">
-							<InputLabel id="target-node-label">And redirect to...</InputLabel>
-							<Select
-								labelId="target-node-label"
-								value={edgeTargetNode}
-								label="And redirect to..."
-								onChange={(e) => setEdgeTargetNode(e.target.value)}
-							>
-								{displayVertices.map((v) => (
-									<MenuItem key={v.id} value={v.id}>
-										{v.id}
-									</MenuItem>
-								))}
-							</Select>
-						</FormControl>
-
-						<Button
-							variant="contained"
-							color="primary"
-							fullWidth
-							sx={{ fontWeight: 800, py: 1 }}
-							onClick={handleSaveEdge}
-							disabled={loading || !edgeTargetNode}
-						>
-							{loading ? (
-								<CircularProgress size={24} color="inherit" />
-							) : editingEdgeId ? (
-								'Update Transition'
+						<Box sx={{ flexGrow: 1, overflowY: 'auto', pb: 2 }}>
+							{reviews.length === 0 ? (
+								<Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+									No one has reviewed this machine yet.
+								</Typography>
 							) : (
-								'Save Transition'
+								<List disablePadding>
+									{reviews.map((rev) => {
+										const getRatingLabel = (r: number) => {
+											if (r === 4) return 'Best solution';
+											if (r === 3) return 'Correct, but can be improved';
+											if (r === 2) return 'Works in some cases';
+											if (r === 1) return 'Fully wrong';
+											return '';
+										};
+										const getRatingColor = (r: number) => {
+											if (r === 4) return 'success.main';
+											if (r === 3) return 'info.main';
+											if (r === 2) return 'warning.main';
+											if (r === 1) return 'error.main';
+											return 'text.secondary';
+										};
+
+										return (
+											<ListItem
+												key={rev.id}
+												disablePadding
+												sx={{
+													mb: 2,
+													display: 'flex',
+													flexDirection: 'column',
+													alignItems: 'flex-start',
+													p: 1.5,
+													borderRadius: 2,
+													bgcolor: 'white',
+													border: '1px solid',
+													borderColor: 'divider'
+												}}
+											>
+												<Box
+													sx={{
+														display: 'flex',
+														justifyContent: 'space-between',
+														width: '100%',
+														mb: 0.5
+													}}
+												>
+													<Typography variant="caption" fontWeight={800} color="primary.main">
+														{rev.user_email?.split('@')[0]}
+													</Typography>
+													<Typography variant="caption" color="text.secondary">
+														{rev.createdAt?.toDate
+															? rev.createdAt.toDate().toLocaleDateString()
+															: 'Just now'}
+													</Typography>
+												</Box>
+
+												<Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+													<Typography
+														variant="caption"
+														fontWeight={900}
+														sx={{
+															color: getRatingColor(rev.rating),
+															px: 1,
+															py: 0.2,
+															borderRadius: 1,
+															bgcolor: `${getRatingColor(rev.rating).split('.')[0]}.50`,
+															border: '1px solid',
+															borderColor: `${getRatingColor(rev.rating).split('.')[0]}.100`
+														}}
+													>
+														{getRatingLabel(rev.rating)}
+													</Typography>
+												</Box>
+
+												{rev.comment && (
+													<Typography
+														variant="body2"
+														sx={{ color: 'text.primary', fontSize: '0.8rem' }}
+													>
+														{rev.comment}
+													</Typography>
+												)}
+											</ListItem>
+										);
+									})}
+								</List>
 							)}
-						</Button>
+						</Box>
 					</Box>
 				</>
 			) : currentView === 'menu' ? (
@@ -718,12 +1035,12 @@ export default function GraphSidebar({
 							</Typography>
 						</Box>
 						<Box sx={{ display: 'flex', gap: 0.5 }}>
-							{onRenameGraph && (
+							{!readOnly && onRenameGraph && (
 								<IconButton size="small" onClick={onRenameGraph} title="Rename Graph">
 									<EditIcon fontSize="small" sx={{ color: 'text.secondary' }} />
 								</IconButton>
 							)}
-							{onDeleteGraph && (
+							{!readOnly && onDeleteGraph && (
 								<IconButton size="small" onClick={onDeleteGraph} title="Delete Graph" color="error">
 									<DeleteIcon fontSize="small" />
 								</IconButton>
@@ -745,6 +1062,60 @@ export default function GraphSidebar({
 						OPTIONS
 					</Typography>
 					<List sx={{ px: 0 }}>
+						{!readOnly && (
+							<ListItem disablePadding sx={{ mb: 1, px: 2, py: 1 }}>
+								<FormControl fullWidth size="small">
+									<InputLabel id="visibility-label">Graph Visibility</InputLabel>
+									<Select
+										labelId="visibility-label"
+										value={graph.visibility || (graph.is_public ? 'public' : 'private')}
+										label="Graph Visibility"
+										onChange={(e) => handleVisibilityChange(e.target.value as any)}
+										sx={{ borderRadius: 2 }}
+									>
+										<MenuItem value="private">
+											<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+												<LockIcon fontSize="small" color="action" />
+												<Box>
+													<Typography variant="body2" fontWeight={600}>
+														Private
+													</Typography>
+													<Typography variant="caption" color="text.secondary">
+														Only you can see this
+													</Typography>
+												</Box>
+											</Box>
+										</MenuItem>
+										<MenuItem value="friends">
+											<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+												<GroupIcon fontSize="small" color="primary" />
+												<Box>
+													<Typography variant="body2" fontWeight={600}>
+														Friends
+													</Typography>
+													<Typography variant="caption" color="text.secondary">
+														Friends can view and simulate
+													</Typography>
+												</Box>
+											</Box>
+										</MenuItem>
+										<MenuItem value="public">
+											<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+												<PublicIcon fontSize="small" color="success" />
+												<Box>
+													<Typography variant="body2" fontWeight={600}>
+														Public
+													</Typography>
+													<Typography variant="caption" color="text.secondary">
+														Anyone can view and simulate
+													</Typography>
+												</Box>
+											</Box>
+										</MenuItem>
+									</Select>
+								</FormControl>
+							</ListItem>
+						)}
 						<ListItem disablePadding sx={{ mb: 1 }}>
 							<Box
 								onClick={() => setCurrentView('alphabet')}
@@ -793,37 +1164,39 @@ export default function GraphSidebar({
 								/>
 							</Box>
 						</ListItem>
-						<ListItem disablePadding sx={{ mb: 1 }}>
-							<Box
-								onClick={() => setCurrentView('assistant')}
-								sx={{
-									display: 'flex',
-									alignItems: 'center',
-									width: '100%',
-									px: 2,
-									py: 1.5,
-									borderRadius: 2,
-									cursor: 'pointer',
-									transition: 'background-color 0.2s',
-									bgcolor: 'secondary.50',
-									border: '1px solid',
-									borderColor: 'secondary.100',
-									'&:hover': { bgcolor: 'secondary.100' }
-								}}
-							>
-								<ListItemIcon sx={{ minWidth: 40, color: 'secondary.main' }}>
-									<AutoAwesomeIcon />
-								</ListItemIcon>
-								<ListItemText
-									primary="Gemini AI Builder"
-									primaryTypographyProps={{
-										variant: 'body2',
-										fontWeight: 700,
-										color: 'secondary.main'
+						{!readOnly && (
+							<ListItem disablePadding sx={{ mb: 1 }}>
+								<Box
+									onClick={() => setCurrentView('assistant')}
+									sx={{
+										display: 'flex',
+										alignItems: 'center',
+										width: '100%',
+										px: 2,
+										py: 1.5,
+										borderRadius: 2,
+										cursor: 'pointer',
+										transition: 'background-color 0.2s',
+										bgcolor: 'secondary.50',
+										border: '1px solid',
+										borderColor: 'secondary.100',
+										'&:hover': { bgcolor: 'secondary.100' }
 									}}
-								/>
-							</Box>
-						</ListItem>
+								>
+									<ListItemIcon sx={{ minWidth: 40, color: 'secondary.main' }}>
+										<AutoAwesomeIcon />
+									</ListItemIcon>
+									<ListItemText
+										primary="Gemini AI Builder"
+										primaryTypographyProps={{
+											variant: 'body2',
+											fontWeight: 700,
+											color: 'secondary.main'
+										}}
+									/>
+								</Box>
+							</ListItem>
+						)}
 						<ListItem disablePadding sx={{ mb: 1 }}>
 							<Box
 								onClick={() => setCurrentView('simulation')}
@@ -852,6 +1225,32 @@ export default function GraphSidebar({
 										fontWeight: 700,
 										color: 'primary.main'
 									}}
+								/>
+							</Box>
+						</ListItem>
+						<ListItem disablePadding sx={{ mb: 1 }}>
+							<Box
+								onClick={() => setCurrentView('reviews')}
+								sx={{
+									display: 'flex',
+									alignItems: 'center',
+									width: '100%',
+									px: 2,
+									py: 1.5,
+									borderRadius: 2,
+									cursor: 'pointer',
+									transition: 'background-color 0.2s',
+									'&:hover': { bgcolor: 'rgba(0,0,0,0.04)' }
+								}}
+							>
+								<ListItemIcon sx={{ minWidth: 40, color: 'text.primary' }}>
+									<RateReviewIcon />
+								</ListItemIcon>
+								<ListItemText
+									primary="Community Reviews"
+									secondary={reviews.length > 0 ? `${reviews.length} total` : 'No reviews yet'}
+									primaryTypographyProps={{ variant: 'body2', fontWeight: 600 }}
+									secondaryTypographyProps={{ variant: 'caption' }}
 								/>
 							</Box>
 						</ListItem>
@@ -1135,37 +1534,39 @@ export default function GraphSidebar({
 					</Box>
 
 					{/* Form to append a new Alphabet Character */}
-					<Box component="form" onSubmit={handleAddAlphabet} sx={{ px: 1, mb: 3 }}>
-						<TextField
-							fullWidth
-							variant="outlined"
-							size="small"
-							placeholder="New alphabet..."
-							value={newAlphabet}
-							onChange={(e) => {
-								setNewAlphabet(e.target.value);
-								if (error) setError('');
-							}}
-							disabled={loading}
-							error={!!error}
-							helperText={error}
-							InputProps={{
-								sx: { borderRadius: 2, bgcolor: 'white' },
-								endAdornment: (
-									<InputAdornment position="end">
-										<IconButton
-											type="submit"
-											edge="end"
-											color="primary"
-											disabled={loading || !newAlphabet.trim()}
-										>
-											<AddIcon />
-										</IconButton>
-									</InputAdornment>
-								)
-							}}
-						/>
-					</Box>
+					{!readOnly && (
+						<Box component="form" onSubmit={handleAddAlphabet} sx={{ px: 1, mb: 3 }}>
+							<TextField
+								fullWidth
+								variant="outlined"
+								size="small"
+								placeholder="New alphabet..."
+								value={newAlphabet}
+								onChange={(e) => {
+									setNewAlphabet(e.target.value);
+									if (error) setError('');
+								}}
+								disabled={loading}
+								error={!!error}
+								helperText={error}
+								InputProps={{
+									sx: { borderRadius: 2, bgcolor: 'white' },
+									endAdornment: (
+										<InputAdornment position="end">
+											<IconButton
+												type="submit"
+												edge="end"
+												color="primary"
+												disabled={loading || !newAlphabet.trim()}
+											>
+												<AddIcon />
+											</IconButton>
+										</InputAdornment>
+									)
+								}}
+							/>
+						</Box>
+					)}
 
 					{/* List of current Alphabets */}
 					<Box sx={{ flexGrow: 1, overflowY: 'auto' }}>
@@ -1202,7 +1603,7 @@ export default function GraphSidebar({
 													fontFamily: 'monospace'
 												}}
 											/>
-											{!isDefault && (
+											{!isDefault && !readOnly && (
 												<Button
 													size="small"
 													color="error"
@@ -1245,22 +1646,24 @@ export default function GraphSidebar({
 								VERTICES
 							</Typography>
 						</Box>
-						<Button
-							size="small"
-							variant="contained"
-							disabled={loading}
-							onClick={handleAddVertex}
-							sx={{
-								minWidth: 'auto',
-								px: 1.5,
-								py: 0.5,
-								textTransform: 'none',
-								fontWeight: 600,
-								bgcolor: 'primary.main'
-							}}
-						>
-							<AddIcon fontSize="small" sx={{ mr: 0.5 }} /> Add
-						</Button>
+						{!readOnly && (
+							<Button
+								size="small"
+								variant="contained"
+								disabled={loading}
+								onClick={handleAddVertex}
+								sx={{
+									minWidth: 'auto',
+									px: 1.5,
+									py: 0.5,
+									textTransform: 'none',
+									fontWeight: 600,
+									bgcolor: 'primary.main'
+								}}
+							>
+								<AddIcon fontSize="small" sx={{ mr: 0.5 }} /> Add
+							</Button>
+						)}
 					</Box>
 
 					{error && (
@@ -1377,33 +1780,35 @@ export default function GraphSidebar({
 																fontFamily: 'monospace'
 															}}
 														/>
-														<Box>
-															<IconButton
-																size="small"
-																color="primary"
-																disabled={loading}
-																onClick={(e) => {
-																	e.stopPropagation();
-																	setEditingVertexId(vertex.id);
-																	setEditingVertexName(vertex.id);
-																	setError('');
-																}}
-																sx={{ mr: 0.5 }}
-															>
-																<EditIcon fontSize="small" />
-															</IconButton>
-															<IconButton
-																size="small"
-																color="error"
-																disabled={loading}
-																onClick={(e) => {
-																	e.stopPropagation();
-																	handleDeleteVertex(vertex.id);
-																}}
-															>
-																<DeleteIcon fontSize="small" />
-															</IconButton>
-														</Box>
+														{!readOnly && (
+															<Box>
+																<IconButton
+																	size="small"
+																	color="primary"
+																	disabled={loading}
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		setEditingVertexId(vertex.id);
+																		setEditingVertexName(vertex.id);
+																		setError('');
+																	}}
+																	sx={{ mr: 0.5 }}
+																>
+																	<EditIcon fontSize="small" />
+																</IconButton>
+																<IconButton
+																	size="small"
+																	color="error"
+																	disabled={loading}
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		handleDeleteVertex(vertex.id);
+																	}}
+																>
+																	<DeleteIcon fontSize="small" />
+																</IconButton>
+															</Box>
+														)}
 													</>
 												)}
 											</Box>

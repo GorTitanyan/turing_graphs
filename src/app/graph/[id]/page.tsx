@@ -20,10 +20,13 @@ export default async function GraphPage({ params }: { params: Promise<{ id: stri
 			fetchError = 'Graph not found.';
 		}
 	} catch (error: any) {
-		console.error('Server fetch error:', error);
-		// Note: since this is an unauthenticated server request matching secured Firestore rules,
-		// it will likely result in a "Missing or insufficient permissions." error unless the database rules are open.
-		fetchError = error.message || 'Failed to fetch graph data.';
+		if (error.code === 'permission-denied') {
+			// Expected for private graphs on server
+			fetchError = 'private_access_restricted';
+		} else {
+			console.error('Server fetch error:', error);
+			fetchError = error.message || 'Failed to fetch graph data.';
+		}
 	}
 
 	return <SingleGraphComponent graphId={id} initialGraph={initialGraph} serverError={fetchError} />;

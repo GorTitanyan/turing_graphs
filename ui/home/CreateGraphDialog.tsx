@@ -58,7 +58,8 @@ export default function CreateGraphDialog({ open, onClose }: CreateGraphDialogPr
 				alphabet: ['Λ', '1', '*'],
 				vertices: [],
 				edges: [],
-				createdAt: new Date().toISOString() // Good practice to have a timestamp
+				createdAt: new Date().toISOString(),
+				is_public: false
 			};
 
 			// Create the document in the 'graphs' collection

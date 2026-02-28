@@ -23,6 +23,7 @@ import {
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import PublicIcon from '@mui/icons-material/Public';
 import Sidebar from './Sidebar';
 import {
 	collection,
@@ -58,6 +59,8 @@ export interface Graph {
 	vertices: TuringVertex[];
 	edges: TuringEdge[];
 	createdAt: string;
+	is_public?: boolean; // Deprecated
+	visibility?: 'private' | 'friends' | 'public';
 }
 
 const HomeComponent = () => {
@@ -309,14 +312,30 @@ const HomeComponent = () => {
 											)}
 										</CardMedia>
 										<CardContent sx={{ p: 2.5 }}>
-											<Typography
-												variant="h6"
-												fontWeight={700}
-												noWrap
-												sx={{ mb: 0.5, color: 'text.primary' }}
-											>
-												{graph.name}
-											</Typography>
+											<Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+												<Typography
+													variant="h6"
+													fontWeight={700}
+													noWrap
+													sx={{ color: 'text.primary', flexGrow: 1 }}
+												>
+													{graph.name}
+												</Typography>
+												{graph.visibility === 'public' ||
+												(graph.visibility === undefined && graph.is_public) ? (
+													<Tooltip title="Public Graph (Anyone can view)">
+														<PublicIcon
+															sx={{ fontSize: 16, color: 'success.main', opacity: 0.8 }}
+														/>
+													</Tooltip>
+												) : graph.visibility === 'friends' ? (
+													<Tooltip title="Friends Only">
+														<PublicIcon
+															sx={{ fontSize: 16, color: 'primary.main', opacity: 0.8 }}
+														/>
+													</Tooltip>
+												) : null}
+											</Box>
 											<Typography variant="caption" color="text.secondary" fontWeight={600}>
 												Created {new Date(graph.createdAt).toLocaleDateString()}
 											</Typography>

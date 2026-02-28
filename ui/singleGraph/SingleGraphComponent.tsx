@@ -169,7 +169,7 @@ export default function SingleGraphComponent({
 	initialGraph,
 	serverError
 }: SingleGraphComponentProps) {
-	const { user, loading: authLoading } = useAuth();
+	const { user, loading: authLoading, userData } = useAuth();
 	const router = useRouter();
 
 	const [activeGraph, setActiveGraph] = useState<Graph | null>(initialGraph || null);
@@ -177,6 +177,9 @@ export default function SingleGraphComponent({
 
 	// If the server passed an error, default to that error.
 	const [error, setError] = useState(serverError || '');
+
+	const isOwner = user && activeGraph && activeGraph.user_id === user.uid;
+	const readOnly = !isOwner;
 
 	// React Flow State
 	const [nodes, setNodes] = useNodesState<Node>([]);
@@ -435,11 +438,21 @@ export default function SingleGraphComponent({
 			return;
 		}
 
-		// Security Check on Server Data
-		if (initialGraph && initialGraph.user_id !== user.uid) {
-			setError('You do not have permission to view this graph.');
-			setActiveGraphLoading(false);
-			return;
+		// Security Check on Server Data (if it was successfully fetched)
+		if (initialGraph) {
+			const isAdmin = userData?.role === 'admin';
+			const isOwner = initialGraph.user_id === user.uid;
+			const isPublic =
+				initialGraph.visibility === 'public' ||
+				(initialGraph.visibility === undefined && initialGraph.is_public);
+			const isFriendsOnly = initialGraph.visibility === 'friends';
+			const isFriend = userData?.role === 'friend';
+
+			if (!isOwner && !isAdmin && !isPublic && !(isFriendsOnly && (isFriend || isAdmin))) {
+				setError('You do not have permission to view this restricted graph.');
+				setActiveGraphLoading(false);
+				return;
+			}
 		}
 
 		// Set up real-time listener for the Active Graph (so we see Alphabet updates immediately)
@@ -449,12 +462,19 @@ export default function SingleGraphComponent({
 			(docSnap) => {
 				if (docSnap.exists()) {
 					const data = docSnap.data() as Graph;
-					if (data.user_id === user.uid) {
+					const isAdmin = userData?.role === 'admin';
+					const isOwner = data.user_id === user.uid;
+					const isPublic =
+						data.visibility === 'public' || (data.visibility === undefined && data.is_public);
+					const isFriendsOnly = data.visibility === 'friends';
+					const isFriend = userData?.role === 'friend';
+
+					if (isOwner || isAdmin || isPublic || (isFriendsOnly && (isFriend || isAdmin))) {
 						setActiveGraph(data);
 						setEditGraphName(data.name); // Sync rename state too
 						setError('');
 					} else {
-						setError('You do not have permission to view this graph.');
+						setError('You do not have permission to view this restricted graph.');
 					}
 				} else {
 					setError('Graph not found.');
@@ -462,19 +482,23 @@ export default function SingleGraphComponent({
 				setActiveGraphLoading(false);
 			},
 			(err) => {
-				console.error('Error fetching active graph:', err);
-				setError('An error occurred while loading the graph update.');
+				console.error('Graph snapshot error:', err);
+				setError(
+					'Error loading graph: ' +
+						(err.code === 'permission-denied' ? 'Permission denied' : err.message)
+				);
 				setActiveGraphLoading(false);
 			}
 		);
 
 		return () => unsubscribe();
-	}, [user, authLoading, graphId, initialGraph]);
+	}, [user, authLoading, userData, graphId, initialGraph]);
 
 	/**
 	 * Handle Node Dragging and Updating Firestore
 	 */
 	const onNodesChange = async (changes: NodeChange[]) => {
+		if (readOnly) return;
 		// Immediately update the local React Flow state so dragging is smooth
 		setNodes((nds) => applyNodeChanges(changes, nds));
 
@@ -523,6 +547,7 @@ export default function SingleGraphComponent({
 	 * Handle Batch Deleting Selected Nodes via Keyboard
 	 */
 	const onNodesDelete = async (deletedNodes: Node[]) => {
+		if (readOnly) return;
 		if (!activeGraph) return;
 
 		const deletedNodeIds = new Set(deletedNodes.map((n) => n.id));
@@ -588,6 +613,7 @@ export default function SingleGraphComponent({
 	 * Handle Clicking a Node to open edge creation in sidebar
 	 */
 	const onNodeClick = (event: React.MouseEvent, node: Node) => {
+		// Even in read-only, clicking a node can view its transitions
 		setSelectedNodeId(node.id);
 	};
 
@@ -606,6 +632,8 @@ export default function SingleGraphComponent({
 			</Box>
 		);
 	}
+
+	const showSidebar = !!activeGraph;
 
 	return (
 		<Box
@@ -648,6 +676,7 @@ export default function SingleGraphComponent({
 					onResetSimulation={handleResetSimulation}
 					onRenameGraph={() => setRenameGraphOpen(true)}
 					onDeleteGraph={() => setDeleteGraphOpen(true)}
+					readOnly={readOnly}
 				/>
 			) : (
 				<Box
@@ -659,7 +688,7 @@ export default function SingleGraphComponent({
 						p: 2
 					}}
 				>
-					<CircularProgress size={24} />
+					{!error && <CircularProgress size={24} />}
 				</Box>
 			)}
 
@@ -741,11 +770,14 @@ export default function SingleGraphComponent({
 								onPaneClick={() => setSelectedNodeId(null)}
 								nodeTypes={nodeTypes}
 								edgeTypes={edgeTypes}
-								deleteKeyCode={['Backspace', 'Delete']}
+								deleteKeyCode={readOnly ? [] : ['Backspace', 'Delete']}
 								fitView
 								panOnScroll={true}
-								selectionOnDrag={true}
-								panOnDrag={[1, 2]}
+								selectionOnDrag={!readOnly}
+								panOnDrag={readOnly ? true : [1, 2]}
+								nodesDraggable={!readOnly}
+								nodesConnectable={!readOnly}
+								elementsSelectable={!readOnly}
 								attributionPosition="bottom-right"
 							>
 								<Background color="#ccc" gap={16} />

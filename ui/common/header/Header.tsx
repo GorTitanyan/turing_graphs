@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { usePathname } from 'next/navigation';
 
 const Header = () => {
-	const { user, logout } = useAuth();
+	const { user, userData, logout } = useAuth();
 	const theme = useTheme();
 	const pathname = usePathname();
 
@@ -29,42 +29,90 @@ const Header = () => {
 			}}
 		>
 			<Toolbar sx={{ justifyContent: 'space-between', px: { xs: 2, sm: 4 } }}>
-				<Link href="/" style={{ textDecoration: 'none' }}>
-					<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer' }}>
-						<Box
-							sx={{
-								width: 48,
-								height: 48,
-								borderRadius: 2,
-								display: 'flex',
-								alignItems: 'center',
-								justifyContent: 'center',
-								overflow: 'hidden',
-								position: 'relative'
-							}}
-						>
-							<Image
-								src="/logo.png"
-								alt="Turing Graphs Logo"
-								fill
-								style={{ objectFit: 'contain' }}
-							/>
+				<Box sx={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+					<Link href="/" style={{ textDecoration: 'none' }}>
+						<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer' }}>
+							<Box
+								sx={{
+									width: 48,
+									height: 48,
+									borderRadius: 2,
+									display: 'flex',
+									alignItems: 'center',
+									justifyContent: 'center',
+									overflow: 'hidden',
+									position: 'relative'
+								}}
+							>
+								<Image
+									src="/logo.png"
+									alt="Turing Graphs Logo"
+									fill
+									style={{ objectFit: 'contain' }}
+								/>
+							</Box>
+							<Typography
+								variant="h6"
+								component="div"
+								fontWeight={800}
+								sx={{
+									background: 'linear-gradient(to right, #1e293b, #475569)',
+									WebkitBackgroundClip: 'text',
+									WebkitTextFillColor: 'transparent',
+									letterSpacing: '-0.02em'
+								}}
+							>
+								Turing Graphs
+							</Typography>
 						</Box>
-						<Typography
-							variant="h6"
-							component="div"
-							fontWeight={800}
-							sx={{
-								background: 'linear-gradient(to right, #1e293b, #475569)',
-								WebkitBackgroundClip: 'text',
-								WebkitTextFillColor: 'transparent',
-								letterSpacing: '-0.02em'
-							}}
-						>
-							Turing Graphs
-						</Typography>
+					</Link>
+					<Box sx={{ display: 'flex', gap: 1 }}>
+						<Link href="/" style={{ textDecoration: 'none' }}>
+							<Button
+								size="small"
+								sx={{
+									color: pathname === '/' ? 'primary.main' : 'text.secondary',
+									fontWeight: 700,
+									textTransform: 'none',
+									bgcolor: pathname === '/' ? 'primary.50' : 'transparent',
+									'&:hover': { bgcolor: 'primary.50' }
+								}}
+							>
+								My Graphs
+							</Button>
+						</Link>
+						<Link href="/graphs" style={{ textDecoration: 'none' }}>
+							<Button
+								size="small"
+								sx={{
+									color: pathname === '/graphs' ? 'primary.main' : 'text.secondary',
+									fontWeight: 700,
+									textTransform: 'none',
+									bgcolor: pathname === '/graphs' ? 'primary.50' : 'transparent',
+									'&:hover': { bgcolor: 'primary.50' }
+								}}
+							>
+								Public Gallery
+							</Button>
+						</Link>
+						{userData?.role === 'admin' && (
+							<Link href="/admin" style={{ textDecoration: 'none' }}>
+								<Button
+									size="small"
+									sx={{
+										color: pathname === '/admin' ? 'secondary.main' : 'text.secondary',
+										fontWeight: 700,
+										textTransform: 'none',
+										bgcolor: pathname === '/admin' ? 'secondary.50' : 'transparent',
+										'&:hover': { bgcolor: 'secondary.50' }
+									}}
+								>
+									Admin
+								</Button>
+							</Link>
+						)}
 					</Box>
-				</Link>
+				</Box>
 
 				{user && (
 					<Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
