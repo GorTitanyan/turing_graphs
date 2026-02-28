@@ -94,7 +94,7 @@ export default function GraphSidebar({
 	const [currentView, setCurrentView] = useState<
 		'menu' | 'alphabet' | 'vertices' | 'simulation' | 'assistant' | 'reviews'
 	>(readOnly ? 'simulation' : 'menu');
-	const { user } = useAuth();
+	const { user, userData } = useAuth();
 	const [reviews, setReviews] = useState<Review[]>([]);
 	const [newRating, setNewRating] = useState<number>(0);
 	const [newComment, setNewComment] = useState('');
@@ -1086,19 +1086,21 @@ export default function GraphSidebar({
 												</Box>
 											</Box>
 										</MenuItem>
-										<MenuItem value="friends">
-											<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-												<GroupIcon fontSize="small" color="primary" />
-												<Box>
-													<Typography variant="body2" fontWeight={600}>
-														Friends
-													</Typography>
-													<Typography variant="caption" color="text.secondary">
-														Friends can view and simulate
-													</Typography>
+										{userData?.role === 'admin' && (
+											<MenuItem value="friends">
+												<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+													<GroupIcon fontSize="small" color="primary" />
+													<Box>
+														<Typography variant="body2" fontWeight={600}>
+															Friends
+														</Typography>
+														<Typography variant="caption" color="text.secondary">
+															Friends can view and simulate
+														</Typography>
+													</Box>
 												</Box>
-											</Box>
-										</MenuItem>
+											</MenuItem>
+										)}
 										<MenuItem value="public">
 											<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
 												<PublicIcon fontSize="small" color="success" />

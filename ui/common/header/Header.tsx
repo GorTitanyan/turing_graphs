@@ -28,8 +28,8 @@ const Header = () => {
 				color: 'text.primary'
 			}}
 		>
-			<Toolbar sx={{ justifyContent: 'space-between', px: { xs: 2, sm: 4 } }}>
-				<Box sx={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+			<Toolbar sx={{ justifyContent: 'space-between', px: { xs: 1, sm: 4 } }}>
+				<Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 4 } }}>
 					<Link href="/" style={{ textDecoration: 'none' }}>
 						<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer' }}>
 							<Box
@@ -59,18 +59,21 @@ const Header = () => {
 									background: 'linear-gradient(to right, #1e293b, #475569)',
 									WebkitBackgroundClip: 'text',
 									WebkitTextFillColor: 'transparent',
-									letterSpacing: '-0.02em'
+									letterSpacing: '-0.02em',
+									display: { xs: 'none', md: 'block' }
 								}}
 							>
 								Turing Graphs
 							</Typography>
 						</Box>
 					</Link>
-					<Box sx={{ display: 'flex', gap: 1 }}>
+					<Box sx={{ display: 'flex', gap: { xs: 0.5, sm: 1 } }}>
 						<Link href="/" style={{ textDecoration: 'none' }}>
 							<Button
 								size="small"
 								sx={{
+									minWidth: { xs: 'auto', sm: 64 },
+									px: { xs: 1, sm: 2 },
 									color: pathname === '/' ? 'primary.main' : 'text.secondary',
 									fontWeight: 700,
 									textTransform: 'none',
@@ -85,6 +88,8 @@ const Header = () => {
 							<Button
 								size="small"
 								sx={{
+									minWidth: { xs: 'auto', sm: 64 },
+									px: { xs: 1, sm: 2 },
 									color: pathname === '/graphs' ? 'primary.main' : 'text.secondary',
 									fontWeight: 700,
 									textTransform: 'none',
@@ -100,6 +105,8 @@ const Header = () => {
 								<Button
 									size="small"
 									sx={{
+										minWidth: { xs: 'auto', sm: 64 },
+										px: { xs: 1, sm: 2 },
 										color: pathname === '/admin' ? 'secondary.main' : 'text.secondary',
 										fontWeight: 700,
 										textTransform: 'none',
@@ -138,13 +145,14 @@ const Header = () => {
 							variant="outlined"
 							color="inherit"
 							onClick={logout}
-							startIcon={<LogoutOutlinedIcon fontSize="small" />}
 							sx={{
 								textTransform: 'none',
 								fontWeight: 600,
 								borderRadius: 2,
 								borderColor: 'divider',
 								color: 'text.secondary',
+								minWidth: { xs: 'auto', sm: 64 },
+								px: { xs: 1, sm: 2 },
 								'&:hover': {
 									backgroundColor: 'error.50',
 									color: 'error.main',
@@ -152,7 +160,10 @@ const Header = () => {
 								}
 							}}
 						>
-							Logout
+							<LogoutOutlinedIcon fontSize="small" sx={{ mr: { xs: 0, sm: 1 } }} />
+							<Box component="span" sx={{ display: { xs: 'none', sm: 'block' } }}>
+								Logout
+							</Box>
 						</Button>
 					</Box>
 				)}
