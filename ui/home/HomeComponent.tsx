@@ -51,6 +51,13 @@ export interface TuringEdge {
 	direction: 'L' | 'R' | 'S';
 }
 
+export interface TestCase {
+	id: string;
+	x: string;
+	y: string;
+	z: string;
+}
+
 export interface Graph {
 	_id: string;
 	name: string;
@@ -61,6 +68,7 @@ export interface Graph {
 	createdAt: string;
 	is_public?: boolean; // Deprecated
 	visibility?: 'private' | 'friends' | 'public';
+	testCases?: TestCase[];
 }
 
 const HomeComponent = () => {

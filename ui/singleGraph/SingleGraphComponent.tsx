@@ -260,53 +260,80 @@ export default function SingleGraphComponent({
 		});
 	};
 
+	const getNextSimState = (prev: typeof simState, graph: Graph | null): typeof simState => {
+		if (prev.status === 'halted' || prev.status === 'error') return prev;
+		if (prev.stepCount > 10000) return { ...prev, status: 'error' };
+
+		let { tape, headIndex, currentVertex, stepCount } = prev;
+		const currentSymbol = tape[headIndex] || 'Λ';
+
+		// Find transition
+		const edge = graph?.edges?.find(
+			(e) => e.source === currentVertex && e.readSymbol === currentSymbol
+		);
+
+		if (!edge) {
+			return { ...prev, status: 'halted' };
+		}
+
+		const newTape = [...tape];
+		newTape[headIndex] = edge.writeSymbol;
+
+		let newHeadIndex = headIndex;
+		if (edge.direction === 'R') newHeadIndex++;
+		else if (edge.direction === 'L') newHeadIndex--;
+
+		// Dynamically grow tape to the left
+		if (newHeadIndex < 0) {
+			newTape.unshift('Λ');
+			newHeadIndex = 0;
+		}
+		// Dynamically grow tape to the right
+		else if (newHeadIndex >= newTape.length) {
+			newTape.push('Λ');
+		}
+
+		return {
+			status: prev.status === 'running' ? 'running' : 'idle', // Keep running if was playing, else pause
+			tape: newTape,
+			headIndex: newHeadIndex,
+			currentVertex: edge.target,
+			stepCount: stepCount + 1
+		};
+	};
+
 	const executeSimulationStep = () => {
-		setSimState((prev) => {
-			if (prev.status === 'halted' || prev.status === 'error') return prev;
-			if (prev.stepCount > 10000) return { ...prev, status: 'error' };
-
-			let { tape, headIndex, currentVertex, stepCount } = prev;
-			const currentSymbol = tape[headIndex] || 'Λ';
-
-			// Find transition
-			const edge = activeGraph?.edges?.find(
-				(e) => e.source === currentVertex && e.readSymbol === currentSymbol
-			);
-
-			if (!edge) {
-				return { ...prev, status: 'halted' };
-			}
-
-			const newTape = [...tape];
-			newTape[headIndex] = edge.writeSymbol;
-
-			let newHeadIndex = headIndex;
-			if (edge.direction === 'R') newHeadIndex++;
-			else if (edge.direction === 'L') newHeadIndex--;
-
-			// Dynamically grow tape to the left
-			if (newHeadIndex < 0) {
-				newTape.unshift('Λ');
-				newHeadIndex = 0;
-			}
-			// Dynamically grow tape to the right
-			else if (newHeadIndex >= newTape.length) {
-				newTape.push('Λ');
-			}
-
-			return {
-				status: prev.status === 'running' ? 'running' : 'idle', // Keep running if was playing, else pause
-				tape: newTape,
-				headIndex: newHeadIndex,
-				currentVertex: edge.target,
-				stepCount: stepCount + 1
-			};
-		});
+		setSimState((prev) => getNextSimState(prev, activeGraph));
 	};
 
 	const handlePlaySimulation = () => setSimState((s) => ({ ...s, status: 'running' }));
 	const handlePauseSimulation = () => setSimState((s) => ({ ...s, status: 'idle' }));
 	const handleStepSimulation = () => executeSimulationStep();
+
+	const handleFinishSimulation = () => {
+		setSimState((prev) => {
+			let currentState = prev;
+			if (currentState.status === 'uninitialized') return currentState;
+
+			// Limit to prevent browser hang
+			let innerSteps = 0;
+			while (
+				currentState.status !== 'halted' &&
+				currentState.status !== 'error' &&
+				innerSteps < 10000
+			) {
+				currentState = getNextSimState(currentState, activeGraph);
+				innerSteps++;
+			}
+
+			if (innerSteps >= 10000 && currentState.status !== 'halted') {
+				currentState.status = 'error';
+			}
+
+			return { ...currentState, status: currentState.status === 'error' ? 'error' : 'halted' };
+		});
+	};
+
 	const handleResetSimulation = () =>
 		setSimState({
 			status: 'uninitialized',
@@ -315,6 +342,34 @@ export default function SingleGraphComponent({
 			currentVertex: null,
 			stepCount: 0
 		});
+
+	// Test Case Handlers
+	const handleAddTestCase = async (x: string, y: string, z: string) => {
+		if (!activeGraph) return;
+		const newTestCase = { id: crypto.randomUUID(), x, y, z };
+		const updatedTestCases = [...(activeGraph.testCases || []), newTestCase];
+
+		try {
+			const graphRef = doc(db, 'graphs', graphId);
+			await updateDoc(graphRef, { testCases: updatedTestCases });
+		} catch (err) {
+			console.error('Failed to add test case:', err);
+			alert('Failed to save test case.');
+		}
+	};
+
+	const handleDeleteTestCase = async (tcId: string) => {
+		if (!activeGraph) return;
+		const updatedTestCases = (activeGraph.testCases || []).filter((tc) => tc.id !== tcId);
+
+		try {
+			const graphRef = doc(db, 'graphs', graphId);
+			await updateDoc(graphRef, { testCases: updatedTestCases });
+		} catch (err) {
+			console.error('Failed to delete test case:', err);
+			alert('Failed to delete test case.');
+		}
+	};
 
 	// The play interval
 	useEffect(() => {
@@ -673,7 +728,10 @@ export default function SingleGraphComponent({
 					onPlaySimulation={handlePlaySimulation}
 					onPauseSimulation={handlePauseSimulation}
 					onStepSimulation={handleStepSimulation}
+					onFinishSimulation={handleFinishSimulation}
 					onResetSimulation={handleResetSimulation}
+					onAddTestCase={handleAddTestCase}
+					onDeleteTestCase={handleDeleteTestCase}
 					onRenameGraph={() => setRenameGraphOpen(true)}
 					onDeleteGraph={() => setDeleteGraphOpen(true)}
 					readOnly={readOnly}

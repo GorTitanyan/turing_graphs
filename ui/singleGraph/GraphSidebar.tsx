@@ -19,7 +19,8 @@ import {
 	Divider,
 	CircularProgress,
 	Alert,
-	Autocomplete
+	Autocomplete,
+	Tooltip
 } from '@mui/material';
 import { createFilterOptions } from '@mui/material/Autocomplete';
 import AbcIcon from '@mui/icons-material/Abc';
@@ -71,9 +72,12 @@ interface GraphSidebarProps {
 	onPlaySimulation?: () => void;
 	onPauseSimulation?: () => void;
 	onStepSimulation?: () => void;
+	onFinishSimulation?: () => void;
 	onResetSimulation?: () => void;
 	onRenameGraph?: () => void;
 	onDeleteGraph?: () => void;
+	onAddTestCase?: (x: string, y: string, z: string) => void;
+	onDeleteTestCase?: (tcId: string) => void;
 	readOnly?: boolean;
 }
 
@@ -86,9 +90,12 @@ export default function GraphSidebar({
 	onPlaySimulation,
 	onPauseSimulation,
 	onStepSimulation,
+	onFinishSimulation,
 	onResetSimulation,
 	onRenameGraph,
 	onDeleteGraph,
+	onAddTestCase,
+	onDeleteTestCase,
 	readOnly = false
 }: GraphSidebarProps) {
 	const [currentView, setCurrentView] = useState<
@@ -1406,42 +1413,153 @@ export default function GraphSidebar({
 								variant="contained"
 								color="primary"
 								fullWidth
-								sx={{ fontWeight: 800, py: 1 }}
+								sx={{
+									fontWeight: 800,
+									py: 1.5,
+									borderRadius: 3,
+									mb: 4,
+									textTransform: 'none',
+									boxShadow: '0 4px 14px 0 rgba(25, 118, 210, 0.3)'
+								}}
 								onClick={() => {
 									if (onInitSimulation) onInitSimulation(simX, simY, simZ);
 								}}
 							>
 								Initialize Tape
 							</Button>
+
+							<Divider sx={{ mb: 3 }} />
+
+							<Box>
+								<Typography
+									variant="overline"
+									sx={{ fontWeight: 800, color: 'text.secondary', mb: 2, display: 'block' }}
+								>
+									OR LOAD FROM SAVED
+								</Typography>
+
+								{graph.testCases && graph.testCases.length > 0 ? (
+									<List sx={{ p: 0 }}>
+										{graph.testCases.map((tc) => (
+											<ListItem
+												key={tc.id}
+												sx={{
+													p: 1.5,
+													borderRadius: 3,
+													bgcolor: 'white',
+													border: '1px solid',
+													borderColor: 'divider',
+													mb: 1.5,
+													display: 'flex',
+													justifyContent: 'space-between',
+													transition: 'all 0.2s ease-in-out',
+													cursor: 'pointer',
+													'&:hover': {
+														borderColor: 'primary.light',
+														boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+														transform: 'translateY(-2px)',
+														bgcolor: 'primary.50'
+													}
+												}}
+												onClick={() => {
+													setSimX(tc.x);
+													setSimY(tc.y || '');
+													setSimZ(tc.z || '');
+												}}
+											>
+												<Box sx={{ display: 'flex', alignItems: 'center' }}>
+													<Box
+														sx={{
+															mr: 1.5,
+															p: 0.8,
+															borderRadius: 1.5,
+															bgcolor: 'primary.50',
+															color: 'primary.main',
+															display: 'flex'
+														}}
+													>
+														<PlayArrowIcon sx={{ fontSize: 16 }} />
+													</Box>
+													<Box>
+														<Typography
+															variant="body2"
+															fontWeight={800}
+															sx={{ fontFamily: 'monospace', color: 'text.primary' }}
+														>
+															X:{tc.x} {tc.y ? `Y:${tc.y}` : ''} {tc.z ? `Z:${tc.z}` : ''}
+														</Typography>
+													</Box>
+												</Box>
+												<IconButton
+													size="small"
+													color="primary"
+													sx={{ bgcolor: 'white', border: '1px solid', borderColor: 'divider' }}
+												>
+													<SkipNextIcon fontSize="small" />
+												</IconButton>
+											</ListItem>
+										))}
+									</List>
+								) : (
+									<Box
+										sx={{
+											py: 3,
+											textAlign: 'center',
+											bgcolor: 'rgba(0,0,0,0.02)',
+											borderRadius: 3,
+											border: '1px dashed',
+											borderColor: 'divider'
+										}}
+									>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+											sx={{ fontStyle: 'italic' }}
+										>
+											No saved cases yet
+										</Typography>
+									</Box>
+								)}
+							</Box>
 						</Box>
 					) : (
 						<Box sx={{ px: 1 }}>
 							<Box
 								sx={{
-									p: 2,
-									bgcolor:
+									p: 2.5,
+									background:
 										simulationStatus === 'error'
-											? 'error.50'
+											? 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)'
 											: simulationStatus === 'halted'
-												? 'success.50'
-												: 'primary.50',
-									borderRadius: 2,
-									border: '1px solid',
+												? 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)'
+												: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+									borderRadius: 4,
+									border: '2px solid',
 									borderColor:
 										simulationStatus === 'error'
 											? 'error.200'
 											: simulationStatus === 'halted'
 												? 'success.200'
 												: 'primary.200',
-									mb: 3,
-									textAlign: 'center'
+									mb: 4,
+									textAlign: 'center',
+									boxShadow: 'inset 0 2px 4px 0 rgba(0, 0, 0, 0.05)'
 								}}
 							>
-								<Typography variant="overline" sx={{ fontWeight: 800 }}>
-									Status
+								<Typography
+									variant="overline"
+									sx={{
+										fontWeight: 800,
+										color: 'text.secondary',
+										letterSpacing: 2,
+										display: 'block',
+										mb: 0.5
+									}}
+								>
+									SYSTEM STATUS
 								</Typography>
 								<Typography
-									variant="h6"
+									variant="h5"
 									sx={{
 										fontWeight: 900,
 										color:
@@ -1449,22 +1567,29 @@ export default function GraphSidebar({
 												? 'error.main'
 												: simulationStatus === 'halted'
 													? 'success.main'
-													: 'primary.main'
+													: 'primary.main',
+										textTransform: 'uppercase'
 									}}
 								>
-									{simulationStatus === 'error' ? 'INFINITE LOOP' : simulationStatus.toUpperCase()}
+									{simulationStatus === 'error' ? 'Infinite Loop' : simulationStatus}
 								</Typography>
 							</Box>
 
-							<Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
+							<Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1.5, mb: 2 }}>
 								{simulationStatus === 'running' ? (
 									<Button
 										variant="contained"
 										color="warning"
-										fullWidth
-										startIcon={<StopIcon />}
+										startIcon={<StopIcon sx={{ fontSize: '1rem !important' }} />}
 										onClick={onPauseSimulation}
-										sx={{ fontWeight: 800 }}
+										sx={{
+											fontWeight: 800,
+											borderRadius: 2.5,
+											textTransform: 'none',
+											px: 1,
+											minWidth: 0,
+											boxShadow: '0 4px 12px rgba(237, 108, 2, 0.2)'
+										}}
 									>
 										Pause
 									</Button>
@@ -1472,11 +1597,17 @@ export default function GraphSidebar({
 									<Button
 										variant="contained"
 										color="primary"
-										fullWidth
-										startIcon={<PlayArrowIcon />}
+										startIcon={<PlayArrowIcon sx={{ fontSize: '1rem !important' }} />}
 										onClick={onPlaySimulation}
 										disabled={simulationStatus === 'halted' || simulationStatus === 'error'}
-										sx={{ fontWeight: 800 }}
+										sx={{
+											fontWeight: 800,
+											borderRadius: 2.5,
+											textTransform: 'none',
+											px: 1,
+											minWidth: 0,
+											boxShadow: '0 4px 12px rgba(25, 118, 210, 0.2)'
+										}}
 									>
 										Play
 									</Button>
@@ -1484,17 +1615,42 @@ export default function GraphSidebar({
 								<Button
 									variant="outlined"
 									color="primary"
-									fullWidth
-									startIcon={<SkipNextIcon />}
+									startIcon={<SkipNextIcon sx={{ fontSize: '1rem !important' }} />}
 									onClick={onStepSimulation}
 									disabled={
 										simulationStatus === 'running' ||
 										simulationStatus === 'halted' ||
 										simulationStatus === 'error'
 									}
-									sx={{ fontWeight: 800 }}
+									sx={{
+										fontWeight: 800,
+										borderRadius: 2.5,
+										textTransform: 'none',
+										px: 1,
+										minWidth: 0
+									}}
 								>
 									Step
+								</Button>
+								<Button
+									variant="outlined"
+									color="primary"
+									startIcon={<AutoAwesomeIcon sx={{ fontSize: '1rem !important' }} />}
+									onClick={onFinishSimulation}
+									disabled={
+										simulationStatus === 'running' ||
+										simulationStatus === 'halted' ||
+										simulationStatus === 'error'
+									}
+									sx={{
+										fontWeight: 800,
+										borderRadius: 2.5,
+										textTransform: 'none',
+										px: 1,
+										minWidth: 0
+									}}
+								>
+									Finish
 								</Button>
 							</Box>
 
@@ -1504,10 +1660,142 @@ export default function GraphSidebar({
 								fullWidth
 								startIcon={<RefreshIcon />}
 								onClick={onResetSimulation}
-								sx={{ fontWeight: 800 }}
+								sx={{
+									fontWeight: 800,
+									mb: 4,
+									textTransform: 'none',
+									opacity: 0.8,
+									'&:hover': { opacity: 1 }
+								}}
 							>
 								Reset Simulation
 							</Button>
+
+							<Divider sx={{ mb: 3 }} />
+
+							<Box sx={{ mb: 3 }}>
+								<Box
+									sx={{
+										display: 'flex',
+										justifyContent: 'space-between',
+										alignItems: 'center',
+										mb: 2
+									}}
+								>
+									<Typography variant="overline" sx={{ fontWeight: 800, color: 'text.secondary' }}>
+										TEST CASES
+									</Typography>
+									{!readOnly && (
+										<Button
+											size="small"
+											variant="outlined"
+											onClick={() => onAddTestCase?.(simX, simY, simZ)}
+											sx={{ textTransform: 'none', fontWeight: 700, borderRadius: 2 }}
+										>
+											Save Current
+										</Button>
+									)}
+								</Box>
+
+								{graph.testCases && graph.testCases.length > 0 ? (
+									<List sx={{ p: 0 }}>
+										{graph.testCases.map((tc) => (
+											<ListItem
+												key={tc.id}
+												sx={{
+													p: 1.5,
+													borderRadius: 3,
+													bgcolor: 'white',
+													border: '1px solid',
+													borderColor: 'divider',
+													mb: 1.5,
+													display: 'flex',
+													justifyContent: 'space-between',
+													transition: 'all 0.2s ease-in-out',
+													'&:hover': {
+														borderColor: 'primary.light',
+														boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+														transform: 'translateY(-2px)'
+													}
+												}}
+											>
+												<Box sx={{ display: 'flex', alignItems: 'center' }}>
+													<Box
+														sx={{
+															mr: 1.5,
+															p: 0.8,
+															borderRadius: 1.5,
+															bgcolor: 'primary.50',
+															color: 'primary.main',
+															display: 'flex'
+														}}
+													>
+														<PlayArrowIcon sx={{ fontSize: 16 }} />
+													</Box>
+													<Box>
+														<Typography
+															variant="body2"
+															fontWeight={800}
+															sx={{ fontFamily: 'monospace', color: 'text.primary' }}
+														>
+															X:{tc.x} {tc.y ? `Y:${tc.y}` : ''} {tc.z ? `Z:${tc.z}` : ''}
+														</Typography>
+													</Box>
+												</Box>
+												<Box sx={{ display: 'flex', gap: 0.5 }}>
+													<Tooltip title="Run this test case">
+														<IconButton
+															size="small"
+															color="primary"
+															onClick={() => {
+																setSimX(tc.x);
+																setSimY(tc.y || '');
+																setSimZ(tc.z || '');
+																if (onInitSimulation)
+																	onInitSimulation(tc.x, tc.y || '', tc.z || '');
+															}}
+															sx={{ bgcolor: 'primary.50', '&:hover': { bgcolor: 'primary.100' } }}
+														>
+															<PlayArrowIcon fontSize="small" />
+														</IconButton>
+													</Tooltip>
+													{!readOnly && (
+														<Tooltip title="Delete test case">
+															<IconButton
+																size="small"
+																color="error"
+																onClick={() => onDeleteTestCase?.(tc.id)}
+																sx={{ '&:hover': { bgcolor: 'error.50' } }}
+															>
+																<DeleteIcon fontSize="small" />
+															</IconButton>
+														</Tooltip>
+													)}
+												</Box>
+											</ListItem>
+										))}
+									</List>
+								) : (
+									<Box
+										sx={{
+											py: 4,
+											textAlign: 'center',
+											bgcolor: 'rgba(0,0,0,0.02)',
+											borderRadius: 3,
+											border: '1px dashed',
+											borderColor: 'divider'
+										}}
+									>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+											sx={{ fontStyle: 'italic', fontWeight: 500 }}
+										>
+											No test cases yet.
+										</Typography>
+									</Box>
+								)}
+							</Box>
 						</Box>
 					)}
 				</>
