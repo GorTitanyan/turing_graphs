@@ -99,9 +99,11 @@ export default function GraphSidebar({
 	readOnly = false
 }: GraphSidebarProps) {
 	const [currentView, setCurrentView] = useState<
-		'menu' | 'alphabet' | 'vertices' | 'simulation' | 'assistant' | 'reviews'
+		'menu' | 'alphabet' | 'vertices' | 'simulation' | 'assistant' | 'reviews' | 'importGraph'
 	>(readOnly ? 'simulation' : 'menu');
 	const { user, userData } = useAuth();
+	const [userGraphs, setUserGraphs] = useState<Graph[]>([]);
+	const [userGraphsLoading, setUserGraphsLoading] = useState(false);
 	const [reviews, setReviews] = useState<Review[]>([]);
 	const [newRating, setNewRating] = useState<number>(0);
 	const [newComment, setNewComment] = useState('');
@@ -131,6 +133,32 @@ export default function GraphSidebar({
 	const [simX, setSimX] = useState<string>('5');
 	const [simY, setSimY] = useState<string>('0');
 	const [simZ, setSimZ] = useState<string>('');
+
+	useEffect(() => {
+		if (currentView === 'importGraph' && user && graph?._id) {
+			setUserGraphsLoading(true);
+			const q = query(collection(db, 'graphs'), where('user_id', '==', user.uid));
+			const unsubscribe = onSnapshot(
+				q,
+				(snapshot) => {
+					const fetchedGraphs: Graph[] = [];
+					snapshot.forEach((doc) => {
+						const data = doc.data() as Graph;
+						if (data._id !== graph._id) {
+							fetchedGraphs.push(data);
+						}
+					});
+					setUserGraphs(fetchedGraphs);
+					setUserGraphsLoading(false);
+				},
+				(err) => {
+					console.error('Failed to fetch graphs for import:', err);
+					setUserGraphsLoading(false);
+				}
+			);
+			return () => unsubscribe();
+		}
+	}, [currentView, user, graph?._id]);
 
 	// Fallback to defaults just in case old graphs don't have the array yet
 	const defaultAlphabets = ['Λ', '1', '*'];
@@ -244,6 +272,115 @@ export default function GraphSidebar({
 		} catch (err: any) {
 			console.error('Failed to update visibility:', err);
 			setError(err.message || 'Failed to update visibility');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	const handleImportGraph = async (importedGraph: Graph) => {
+		if (!importedGraph || !graph) return;
+		setLoading(true);
+		setError('');
+
+		try {
+			const currentVertices = [...(graph.vertices || [])];
+			const currentEdges = [...(graph.edges || [])];
+
+			// 1. Calculate Next Suffix index and bound positions
+			let maxN = 0;
+			let maxX = 0;
+			currentVertices.forEach((v: any) => {
+				const match = v.id.match(/_(\d+)$/);
+				if (match) {
+					const num = parseInt(match[1], 10);
+					if (num > maxN) maxN = num;
+				}
+				if (v.position && v.position.x > maxX) {
+					maxX = v.position.x;
+				}
+			});
+			const nextN = maxN + 1;
+
+			// Calculate minimum x of imported graph for normalization
+			let minX = importedGraph.vertices.length > 0 ? importedGraph.vertices[0].position.x : 0;
+			importedGraph.vertices.forEach((v) => {
+				if (v.position && v.position.x < minX) {
+					minX = v.position.x;
+				}
+			});
+
+			const offsetX = maxX > 0 ? maxX + 300 : 300; // spacing allowance
+
+			// 2. Remap Vertices
+			const newVertices = importedGraph.vertices.map((v) => ({
+				id: `${v.id}_${nextN}`,
+				position: {
+					x: (v.position ? v.position.x : 0) - minX + offsetX,
+					y: v.position ? v.position.y : 0
+				},
+				importedGroupSuffix: nextN,
+				importedFrom: importedGraph._id,
+				importedFromName: importedGraph.name
+			}));
+
+			// 3. Remap Edges
+			const newEdges = importedGraph.edges.map((e) => ({
+				id: crypto.randomUUID(),
+				source: `${e.source}_${nextN}`,
+				target: `${e.target}_${nextN}`,
+				readSymbol: e.readSymbol,
+				writeSymbol: e.writeSymbol,
+				direction: e.direction,
+				importedGroupSuffix: nextN,
+				importedFrom: importedGraph._id
+			}));
+
+			// 4. Merge Alphabets
+			const mergedAlphabets = Array.from(new Set([
+				...(graph.alphabet || []),
+				...(importedGraph.alphabet || [])
+			]));
+
+			const updateData: any = {
+				vertices: [...currentVertices, ...newVertices],
+				edges: [...currentEdges, ...newEdges],
+				alphabet: mergedAlphabets
+			};
+
+			const graphRef = doc(db, 'graphs', graph._id);
+			await updateDoc(graphRef, updateData);
+
+			setError(`Successfully imported "${importedGraph.name}" with suffix _${nextN}`);
+			setCurrentView('menu');
+		} catch (err: any) {
+			console.error('Failed to import graph:', err);
+			setError(err.message || 'Failed to import graph.');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	const handleDeleteImportsBySuffix = async (suffix: number) => {
+		if (!graph) return;
+		setLoading(true);
+		setError('');
+
+		try {
+			const updatedVertices = (graph.vertices || []).filter(
+				(v: any) => v.importedGroupSuffix !== suffix
+			);
+			const updatedEdges = (graph.edges || []).filter(
+				(e: any) => e.importedGroupSuffix !== suffix
+			);
+
+			const graphRef = doc(db, 'graphs', graph._id);
+			await updateDoc(graphRef, {
+				vertices: updatedVertices,
+				edges: updatedEdges
+			});
+		} catch (err: any) {
+			console.error('Failed to delete import group:', err);
+			setError('Failed to remove imported nodes.');
 		} finally {
 			setLoading(false);
 		}
@@ -688,7 +825,7 @@ export default function GraphSidebar({
 										value={edgeReadSymbol}
 										onChange={(_e: any, newValue: any) => {
 											if (typeof newValue === 'string') {
-												setEdgeReadSymbol(newValue);
+												setEdgeReadSymbol(newValue.startsWith('Add ') ? newValue.slice(4) : newValue);
 											} else if (newValue && (newValue as any).inputValue) {
 												setEdgeReadSymbol((newValue as any).inputValue);
 											} else {
@@ -739,7 +876,7 @@ export default function GraphSidebar({
 										value={edgeWriteSymbol}
 										onChange={(_e: any, newValue: any) => {
 											if (typeof newValue === 'string') {
-												setEdgeWriteSymbol(newValue);
+												setEdgeWriteSymbol(newValue.startsWith('Add ') ? newValue.slice(4) : newValue);
 											} else if (newValue && (newValue as any).inputValue) {
 												setEdgeWriteSymbol((newValue as any).inputValue);
 											} else {
@@ -1206,6 +1343,39 @@ export default function GraphSidebar({
 								</Box>
 							</ListItem>
 						)}
+						{!readOnly && (
+							<ListItem disablePadding sx={{ mb: 1 }}>
+								<Box
+									onClick={() => setCurrentView('importGraph')}
+									sx={{
+										display: 'flex',
+										alignItems: 'center',
+										width: '100%',
+										px: 2,
+										py: 1.5,
+										borderRadius: 2,
+										cursor: 'pointer',
+										transition: 'background-color 0.2s',
+										bgcolor: 'success.50',
+										border: '1px solid',
+										borderColor: 'success.100',
+										'&:hover': { bgcolor: 'success.100' }
+									}}
+								>
+									<ListItemIcon sx={{ minWidth: 40, color: 'success.main' }}>
+										<AddIcon />
+									</ListItemIcon>
+									<ListItemText
+										primary="Import Sub-Graph"
+										primaryTypographyProps={{
+											variant: 'body2',
+											fontWeight: 700,
+											color: 'success.main'
+										}}
+									/>
+								</Box>
+							</ListItem>
+						)}
 						<ListItem disablePadding sx={{ mb: 1 }}>
 							<Box
 								onClick={() => setCurrentView('simulation')}
@@ -1264,6 +1434,155 @@ export default function GraphSidebar({
 							</Box>
 						</ListItem>
 					</List>
+
+					{/* Manage Imports Section */}
+					{!readOnly && (
+						<>
+							<Typography
+								variant="overline"
+								sx={{
+									px: 2,
+									mt: 3,
+									color: 'text.secondary',
+									fontWeight: 800,
+									letterSpacing: 1.5,
+									mb: 1,
+									display: 'block'
+								}}
+							>
+								CURRENT IMPORTS
+							</Typography>
+							<List sx={{ px: 0 }}>
+								{(() => {
+									const groupsMap = new Map<number, string>();
+									(graph.vertices || []).forEach((v: any) => {
+										if (v.importedGroupSuffix) {
+											groupsMap.set(
+												v.importedGroupSuffix,
+												v.importedFromName || `Sub-Graph (_${v.importedGroupSuffix})`
+											);
+										}
+									});
+									const groups = Array.from(groupsMap.entries()).map(([suffix, name]) => ({
+										suffix,
+										name
+									}));
+
+									if (groups.length === 0) {
+										return (
+											<Typography variant="caption" sx={{ px: 2, color: 'text.secondary', display: 'block', mt: 1 }}>
+												No graphs imported into this workspace.
+											</Typography>
+										);
+									}
+
+									return groups.map((grp) => (
+										<ListItem
+											key={grp.suffix}
+											sx={{
+												px: 2,
+												py: 1,
+												borderBottom: '1px solid',
+												borderColor: 'divider',
+												display: 'flex',
+												justifyContent: 'space-between',
+												alignItems: 'center'
+											}}
+										>
+											<Box>
+												<Typography variant="body2" fontWeight={700}>
+													{grp.name}
+												</Typography>
+												<Typography variant="caption" color="text.secondary">
+													Suffix: _{grp.suffix}
+												</Typography>
+											</Box>
+											<IconButton
+												size="small"
+												color="error"
+												onClick={() => handleDeleteImportsBySuffix(grp.suffix)}
+												disabled={loading}
+											>
+												<DeleteIcon fontSize="small" />
+											</IconButton>
+										</ListItem>
+									));
+								})()}
+							</List>
+						</>
+					)}
+				</>
+			) : currentView === 'importGraph' ? (
+				<>
+					<Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+						<Button
+							size="small"
+							onClick={() => {
+								setCurrentView('menu');
+								setError('');
+							}}
+							sx={{ minWidth: 'auto', p: 0.5, mr: 1, color: 'text.secondary' }}
+						>
+							<Typography variant="body2" sx={{ fontWeight: 600 }}>
+								← Back
+							</Typography>
+						</Button>
+						<Typography
+							variant="overline"
+							sx={{ color: 'success.main', fontWeight: 800, letterSpacing: 1.5 }}
+						>
+							IMPORT SUB-GRAPH
+						</Typography>
+					</Box>
+
+					<Box sx={{ px: 1, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+						<Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+							Select one of your existing graphs to merge into this workspace. All vertex nodes will be renamed to avoid collision.
+						</Typography>
+
+						{userGraphsLoading ? (
+							<Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+								<CircularProgress size={24} />
+							</Box>
+						) : userGraphs.length === 0 ? (
+							<Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+								You have no other graphs to import.
+							</Typography>
+						) : (
+							<List disablePadding>
+								{userGraphs.map((ug) => (
+									<ListItem
+										key={ug._id}
+										sx={{
+											mb: 1,
+											borderRadius: 2,
+											border: '1px solid',
+											borderColor: 'divider',
+											bgcolor: 'white',
+											'&:hover': { bgcolor: 'rgba(0,0,0,0.02)' }
+										}}
+									>
+										<ListItemText
+											primary={ug.name}
+											secondary={`Nodes: ${ug.vertices?.length || 0} | Edges: ${ug.edges?.length || 0}`}
+											primaryTypographyProps={{ variant: 'body2', fontWeight: 700 }}
+											secondaryTypographyProps={{ variant: 'caption' }}
+										/>
+										<Button
+											size="small"
+											variant="contained"
+											color="success"
+											onClick={() => handleImportGraph(ug)}
+											disabled={loading}
+											sx={{ fontWeight: 800, px: 1.5 }}
+										>
+											Import
+										</Button>
+									</ListItem>
+								))}
+							</List>
+						)}
+					</Box>
 				</>
 			) : currentView === 'assistant' ? (
 				<>

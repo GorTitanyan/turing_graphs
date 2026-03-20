@@ -173,7 +173,75 @@ const AdminPanel = () => {
 			<Paper
 				sx={{ borderRadius: 4, overflow: 'hidden', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
 			>
-				<TableContainer>
+				{/* Mobile View: Cards */}
+				<Box sx={{ display: { xs: 'block', sm: 'none' }, p: 2 }}>
+					{users.map((u) => (
+						<Box
+							key={u.id}
+							sx={{
+								mb: 2,
+								p: 2,
+								borderRadius: 3,
+								bgcolor: 'white',
+								border: '1px solid',
+								borderColor: 'silver',
+								boxShadow: '0 1px 2px 0 rgb(0 0 0 / 0.05)'
+							}}
+						>
+							<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+								<Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0 }}>
+									<Avatar
+										sx={{
+											width: 32,
+											height: 32,
+											bgcolor: 'primary.main',
+											fontSize: '0.875rem'
+										}}
+									>
+										{u.email.charAt(0).toUpperCase()}
+									</Avatar>
+									<Typography
+										variant="subtitle2"
+										fontWeight={700}
+										sx={{
+											wordBreak: 'break-all',
+											overflow: 'hidden',
+											textOverflow: 'ellipsis'
+										}}
+									>
+										{u.email}
+									</Typography>
+								</Box>
+								<Chip
+									label={u.role?.toUpperCase() || 'USER'}
+									size="small"
+									color={u.role === 'admin' ? 'secondary' : u.role === 'friend' ? 'info' : 'default'}
+									sx={{ fontWeight: 800, fontSize: '0.65rem', ml: 1 }}
+								/>
+							</Box>
+							<Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1 }}>
+								<Typography variant="caption" color="text.secondary">
+									{u.createdAt?.toDate ? u.createdAt.toDate().toLocaleDateString() : 'Unknown'}
+								</Typography>
+								<Box sx={{ display: 'flex', gap: 0.5 }}>
+									<Tooltip title="View User Graphs">
+										<IconButton size="small" color="primary" onClick={() => handleViewGraphs(u)}>
+											<VisibilityIcon fontSize="small" />
+										</IconButton>
+									</Tooltip>
+									<Tooltip title="Edit Role">
+										<IconButton size="small" onClick={() => handleEditRole(u)}>
+											<EditIcon fontSize="small" />
+										</IconButton>
+									</Tooltip>
+								</Box>
+							</Box>
+						</Box>
+					))}
+				</Box>
+
+				{/* Desktop View: Table */}
+				<TableContainer sx={{ display: { xs: 'none', sm: 'block' } }}>
 					<Table>
 						<TableHead sx={{ bgcolor: 'rgba(0,0,0,0.02)' }}>
 							<TableRow>
