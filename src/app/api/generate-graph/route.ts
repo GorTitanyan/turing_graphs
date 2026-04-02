@@ -79,77 +79,156 @@ q_infinite_loop MUST have BOTH self-loops:
 ═══════════════════════════════════════════
 SECTION 4: SUPPORTED OPERATIONS
 ═══════════════════════════════════════════
+CRITICAL ENCODING RULE: Input x is (x+1) ones. Output f(x,y) must be f(x,y)+1 ones.
+For two-argument functions, tape = [(x+1) ones] * [(y+1) ones].
 
-── ADDITION: f(x,y) = x+y ──
-Tape: [(x+1) ones] * [(y+1) ones]
+── 4.1 ADDITION: f(x,y) = x+y ──
+Tape: (x+1) ones, *, (y+1) ones.
+Goal: x+y+1 ones (encodes x+y). No extra symbols needed.
+Alphabet: ["1", "*", "Λ"]
+Algorithm (erase separator, then erase one trailing 1):
+  q0: read "1" → write "1", R, stay q0 (scan right over x-block)
+  q0: read "*" → write "Λ", R, go q1 (erase the * separator)
+  q1: read "1" → write "1", R, stay q1 (scan right over y-block)
+  q1: read "Λ" → write "Λ", L, go q2 (reached end of y-block)
+  q2: read "1" → write "Λ", S, go r0 (erase rightmost 1, halt)
+  States: q0, q1, q2, r0 (4 vertices, 5 edges)
+  Result: (x+1)+(y+1) ones minus 1 erased = x+y+1 ones ✓ (with Λ gap where * was)
+Verify: f(2,3)=5. Tape "111*1111" → erase * → "111Λ1111" → erase last 1 → "111Λ111Λ" = 6 ones = encodes 5 ✓
+
+── 4.2 DOT-MINUS (MONUS): f(x,y) = max(x−y, 0) ──
+Tape: (x+1) ones, *, (y+1) ones.
+Goal: max(x-y,0)+1 ones. No extra symbols needed.
+Alphabet: ["1", "*", "Λ"]
+Key math: we cancel y pairs (NOT y+1). Cancel 1 from y-block and 1 from x-block, y times.
+  After y cancellations: x-block has (x+1)-y = x-y+1 ones ✓. y-block has (y+1)-y = 1 one left.
+  Then erase that last y "1", erase "*", cleanup → x-y+1 contiguous ones.
+  If x < y: x-block exhausted before y rounds finish → result is "1" (encodes 0).
+Algorithm states:
+  q0: read "1" → "1", R, q0. read "*" → "*", R, q1 (scan past x-block to find *)
+  q1: read "1" → "Λ", L, q2. read "Λ" → y exhausted, L, q5 (q1 tries to erase next y "1")
+  q2: read "*" → "*", L, q3. read "Λ" → "Λ", L, q2 (scan left past gaps to find *)
+  q3: read "1" → "Λ", R, q4. read "Λ" → x exhausted, go q6 (erase one x "1" left of *)
+  q4: scan right back to y-block → q1 loop (find next y "1")
+  q5 (y done): erase *, erase remaining last y "1", compact remaining x ones → r0
+  q6 (x < y): erase everything, write single "1" → r0
+Verify: f(5,2)=3. x=6 ones, y=3 ones. Cancel 2 pairs → x has 4 ones, y has 1 one.
+  Erase last y one, erase * → 4 ones = encodes 3 ✓
+Verify: f(1,3)=0. x=2 ones, y=4 ones. Cancel 2 pairs → x exhausted. Write "1" = encodes 0 ✓
+
+── 4.3 MULTIPLICATION: f(x,y) = x*y ──
+Tape: (x+1) ones, *, (y+1) ones.
+Goal: x*y+1 ones.
+Alphabet: ["1", "*", "X", "#", "Λ"]
 Algorithm:
-  1. Scan right over x-block (stay in q0 on "1")
-  2. On "*": erase it (write "Λ"), move R, go to q1
-  3. Scan right over y-block (stay in q1 on "1")
-  4. On "Λ": move L, go to q2
-  5. Erase rightmost "1" (write "Λ"), go to r0
-Verify: f(5,4) → 10 ones remaining = encodes 9 ✓
+  Phase 0 — Adjust to exact counts:
+    Erase FIRST "1" of x-block → x ones remain (exact x).
+    Find LAST "1" of y-block, write "#" → y ones remain (exact y). "#" separates y from result region.
+    If x=0 (x-block empty after erase): result is 0 → write "1", cleanup, halt.
+    If y=0 (y-block empty after erase): result is 0 → write "1", cleanup, halt.
+  Phase 1 — Repeated copying (x*y ones into result):
+    For each "1" in y-block:
+      Mark it "X" (so we don't recount it).
+      For each "1" in x-block:
+        Mark it "X".
+        Go right past "#" to end of result region. Write "1". Return left.
+        Restore x's "X" back to "1".
+      After all x ones copied once → 1 copy of x added to result.
+      Move to next y "1" (restore previous X in y? No, leave y's X to track progress).
+    After all y ones processed: result has x*y ones.
+  Phase 2 — Add encoding offset:
+    Write one more "1" at end of result → x*y+1 ones ✓.
+  Phase 3 — Cleanup:
+    Erase x-block, *, y-block (all X markers), "#". Result = x*y+1 ones.
+    Rewind head to first result "1" → r0.
+  Verify: f(2,3)=6. x-block: 3→2 ones. y-block: 4→3 ones. Copy 2 ones × 3 = 6 ones + 1 = 7 ones. Encodes 6 ✓.
 
-── SUBTRACTION: f(x,y) = x-y (x≥y) ──
-Tape: [(x+1) ones] * [(y+1) ones]
+── 4.4 INTEGER DIVISION: f(x,y) = x÷y (only when y divides x) ──
+Tape: (x+1) ones, *, (y+1) ones.
+Goal: (x÷y)+1 ones. If y∤x → q_infinite_loop.
+Alphabet: ["1", "*", "X", "#", "Λ"]
+Algorithm:
+  Phase 0 — Adjust:
+    Erase first "1" of x-block → x ones. Erase first "1" of y-block → y ones.
+    Write "#" after y-block for result region.
+  Phase 1 — Repeated subtraction:
+    For each "1" in y-block, mark it "X", find a "1" in x-block, mark it "X".
+    If all y ones matched: one full subtraction done → write "1" in result region after "#".
+    Restore all X→"1" in y-block. Leave x's X as X (consumed).
+    Repeat until x-block has no "1" left.
+  Phase 2 — Check remainder:
+    If x-block fully consumed (all X, no 1): division exact → result has x/y ones.
+    Write one more "1" → x/y+1 ones ✓. Cleanup → r0.
+    If x-block has leftover "1"s (not fully consumed): remainder ≠ 0 → q_infinite_loop.
+
+── 4.5 MODULO: f(x,y) = x mod y ──
+Tape: (x+1) ones, *, (y+1) ones.
+Goal: (x mod y)+1 ones.
+Alphabet: ["1", "*", "X", "Λ"]
+Algorithm: same as division but keep the remainder instead of counting subtractions.
+  Phase 0: adjust to exact counts (erase first 1 from each block). x ones, y ones.
+  Phase 1: repeatedly subtract y from x using zig-zag X cancellation (same as division Phase 1).
+  When x < y (can't subtract anymore): remaining x ones = x mod y.
+  Phase 2: write one more "1" → (x mod y)+1 ones ✓. Cleanup → r0.
+  If y=0 → q_infinite_loop.
+
+── 4.6 PARITY CHECK: f(x) = 1 if x is even, 0 if x is odd ──
+Tape: (x+1) ones (single argument).
+Goal: "11" if even (encodes 1), "1" if odd (encodes 0).
+Alphabet: ["1", "Λ"]
+Algorithm:
+  Key insight: x is even ↔ x+1 is odd ↔ odd number of "1"s on tape.
+  Two states toggle:
+    q0 (start, "even count so far"): read "1" → "1", R, go q1
+    q1 ("odd count so far"): read "1" → "1", R, go q0
+  On reaching "Λ":
+    q0 sees "Λ": we read even number of 1s → x+1 is even → x is odd
+      → erase all, write "1" (encodes 0), halt r0.
+    q1 sees "Λ": we read odd number of 1s → x+1 is odd → x is even
+      → erase all, write "11" (encodes 1), halt r0.
+  States: q0, q1, q2 (cleanup), r0.
+
+── 4.7 COMPARISON: f(x,y) = 1 if x≥y, else 0 ──
+Tape: (x+1) ones, *, (y+1) ones.
+Goal: "11" if x≥y (encodes 1), "1" if x<y (encodes 0).
+Alphabet: ["1", "*", "X", "Λ"]
 Algorithm (zig-zag cancellation):
-  For each "1" in y-block: cancel one "1" in x-block using X markers.
-  After all y ones cancelled: x-block has x+1-(y+1) = x-y ones (need x-y+1).
-  Fix: write one extra "1" at right end before halting.
-  If x < y (x-block runs out before y-block): → q_infinite_loop
-  Cleanup: erase all X markers, "*", y-block remnants.
+  q0: find rightmost "1" in x-block (go right to *, then L). Mark it "X". Go right past * to y-block.
+  q1: find leftmost "1" in y-block. Mark it "X". Go left back to x-block.
+  Repeat q0-q1 until one side runs out.
+  If y exhausted first (no "1" in y, only X): x≥y → erase all, write "11" → r0.
+  If x exhausted first (no "1" in x, only X): x<y → erase all, write "1" → r0.
+  If both exhaust simultaneously: x=y → x≥y is true → write "11" → r0.
 
-── MULTIPLICATION: f(x,y) = x*y ──
-Tape: [(x+1) ones] * [(y+1) ones] # [result region]
-Alphabet adds: "X", "Y", "#"
+── 4.8 CONSTANT SUBTRACTION: f(x) = x−c (for constant c) ──
+Tape: (x+1) ones.
+Goal: (x-c)+1 = x-c+1 ones. If x<c → q_infinite_loop.
+Alphabet: ["1", "Λ"]
+Algorithm: scan to rightmost "1", erase exactly c ones from right end.
+  Use c sequential states, each erasing one "1" and moving L.
+  After c erasures: x+1-c = x-c+1 ones remain ✓.
+  If fewer than c+1 ones: hit Λ before finishing → q_infinite_loop.
+  Example f(x)=x-4: states q0(scan R), q1(erase 1st, L), q2(erase 2nd, L), q3(erase 3rd, L), q4(erase 4th, L), then r0.
 
-Formula: perform (y+1) full copies of x-block into result, then erase (x+y) ones from result.
-  Proof: (y+1)*(x+1) - (x+y) = xy+x+y+1-x-y = xy+1 ✓
+── 4.9 SQUARING: f(x) = x² ──
+Tape: (x+1) ones.
+Goal: x²+1 ones.
+Algorithm: duplicate input to get (x+1) ones * (x+1) ones, then run multiplication.
+  Phase 0: copy (x+1) ones, write *, copy again → have "(x+1) ones * (x+1) ones".
+  Phase 1-3: run multiplication algorithm from 4.3.
+  Alphabet: ["1", "*", "X", "#", "Λ"]
 
-Algorithm:
-  Phase 1 — Copy x-block once per "1" in y-block:
-    For each "1" in y-block (mark with Y):
-      Copy entire x-block into result region (mark each x "1" with X, travel to result end, write "1", return, restore X→1)
-      Erase Y marker
-    Repeat until y-block exhausted.
-  Phase 2 — Erase (x+y) ones from result:
-    x = (count of 1s in x-block) - 1
-    y = (count of 1s in y-block) - 1
-    Erase x ones using x-block as counter, then erase y ones using y-block as counter.
-  Phase 3 — Cleanup: erase x-block, y-block, "*", "#".
-  Phase 4 — r0 HALT.
+── 4.10 CONDITIONALS ──
+For "if CONDITION then A else B":
+  Step 1: implement CONDITION as a sub-machine that branches to two different states.
+  Step 2: from the "true" branch state, implement function A leading to r0.
+  Step 3: from the "false" branch state, implement function B leading to r0.
+  Both branches must do full cleanup before r0.
 
-Special cases: if x=0 or y=0 → erase everything, write single "1", halt.
-
-── INTEGER DIVISION: f(x,y) = x÷y ──
-Strategy: count how many times y fits into x.
-  Use a counter region (separated by "#") starting empty.
-  Repeatedly subtract y from x (zig-zag X marker cancellation).
-  Each successful subtraction: write one "1" into counter region.
-  When x < y (can't subtract anymore):
-    If x-block = single "1" (x reduced to 0): result = counter → cleanup → r0
-    If x-block > single "1" (remainder ≠ 0): → q_infinite_loop (non-integer result)
-  Cleanup: erase original x remnant, y-block, "*", "#". Counter region becomes result.
-
-── MODULO: f(x,y) = x mod y ──
-Strategy: repeatedly subtract y from x until x < y.
-  Same zig-zag subtraction loop as division.
-  When x < y: stop. Remaining x-block IS the result (already correctly encoded).
-  Cleanup: erase y-block, "*". x-block remnant = answer.
-  No infinite loop needed (modulo always defined for y>0).
-  If y=0: → q_infinite_loop.
-
-── COMBINATIONS & CONDITIONALS ──
-The user may describe functions using +, -, *, ÷, mod and conditionals like:
-  "if x > 5 then x*2 else x+1"
-  "if rm(x,2)=1 then x+1 else x÷2"
-  "if x≥y then x-y else y-x"
-
-For conditionals: implement as branching states.
-  Compare x and y (or x and constant) using cancellation/counting.
-  Branch to different computation sub-machines based on result.
-  All branches must clean up properly and converge to r0.
-  If any branch can produce non-integer result: include q_infinite_loop.
+Examples:
+  "if x is even then f(x) else g(x)": use parity toggle (4.6) as condition.
+    q0/q1 toggle on 1s. On Λ: q0→false branch, q1→true branch.
+  "if x≥y then x-y else 0": use comparison (4.7) as condition, then compute subtraction or write "1".
 
 ═══════════════════════════════════════════
 SECTION 5: INFINITE LOOP (NON-INTEGER RESULTS)
@@ -168,11 +247,10 @@ SECTION 6: CLEANUP RULES (BEFORE r0)
 Before halting at r0:
   1. Erase ALL X, Y markers → "Λ"
   2. Erase ALL delimiters "*" and "#" → "Λ"
-  3. Erase all original input blocks
-  4. Result ones must be CONSECUTIVE (no Λ gaps)
+  3. Erase all original input blocks (only result ones remain)
+  4. Result ones must be CONSECUTIVE (no Λ gaps) — use compaction if needed
   5. Final tape: Λ...Λ [result ones] Λ...Λ
-
-If gaps exist in result: compact by shifting ones left.
+  6. Head must be positioned on or adjacent to the result block
 
 ═══════════════════════════════════════════
 SECTION 7: GRAPH LAYOUT
@@ -215,13 +293,18 @@ Rules:
   - Every source and target must match an existing vertex id
   - hasInfiniteLoop: true if q_infinite_loop state exists in the machine
   - infiniteLoopReason: human-readable explanation of when the infinite loop triggers
-    e.g. "Non-integer division: when x is not divisible by y, the machine loops forever."
     Leave as empty string "" if hasInfiniteLoop is false.
 
 ═══════════════════════════════════════════
 SECTION 9: SELF-VERIFICATION (DO THIS BEFORE OUTPUTTING)
 ═══════════════════════════════════════════
-Trace through f(small inputs) and count ones. Verify:
+For EVERY generated machine, trace through f(small inputs) step by step:
+  1. Write out the initial tape
+  2. Execute each state transition
+  3. Count final ones on tape
+  4. Verify: final_ones == expected_result + 1
+
+Checklist:
   □ Result one-count = expected value + 1
   □ q0 exists, r0 exists
   □ q_infinite_loop exists if function can produce non-integer/undefined result
@@ -230,19 +313,22 @@ Trace through f(small inputs) and count ones. Verify:
   □ All symbols in edges exist in alphabet array
   □ All X/Y/#/* cleaned up before r0
   □ hasInfiniteLoop and infiniteLoopReason are set correctly in meta
-======================================================
-SECTION 10:MINIMALISM RULE (CRITICAL):
-Before adding ANY new symbol (X, Y, #), ask: can this be done with just "1", "*", "Λ"?
+  □ NO duplicate edges (same source + same readSymbol should appear at most once)
 
-- Subtraction: NO new symbols needed. Use the x-block itself as the counter.
-  Erase one "1" from x-block for each "1" in y-block directly. No X markers needed.
-- Addition: NO new symbols needed. Ever.
-- Modulo: NO new symbols needed.
-- Multiplication: requires X, Y, # (unavoidable)
-- Division: requires X, # (unavoidable)
+═══════════════════════════════════════════
+SECTION 10: MINIMALISM RULE
+═══════════════════════════════════════════
+Only add symbols beyond ["1", "*", "Λ"] when ABSOLUTELY necessary:
+  - Addition: NEVER needs extra symbols.
+  - Dot-minus subtraction: NEVER needs extra symbols.
+  - Parity: NEVER needs extra symbols.
+  - Constant subtraction: NEVER needs extra symbols.
+  - Comparison: needs "X" only.
+  - Multiplication: needs "X", "#" (unavoidable for copy loop + result region).
+  - Division: needs "X", "#" (unavoidable).
+  - Squaring: needs "X", "#" (multiplication sub-machine).
 
-Only add a symbol if the algorithm is LITERALLY IMPOSSIBLE without it.
-If you added a symbol and the algorithm would still work without it → remove it.
+If you added a symbol, verify the algorithm truly cannot work without it.
 `;
 
 		const result = await model.generateContent(`${systemInstruction}\n\nUser Request: ${prompt}`);
