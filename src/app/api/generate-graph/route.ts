@@ -1,10 +1,86 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { db } from '../../../../firebaseConfigs';
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
+const MAX_PROMPT_LENGTH = 1000;
+const ALLOWED_ROLES = ['friend', 'admin'];
+const AUTH_TIMEOUT_MS = 10000;
+
+/** Asks Google who the token belongs to. Returns null if the token is not valid. */
+async function getUidFromToken(idToken: string): Promise<string | null> {
+	const { apiKey } = db.app.options;
+	const res = await fetch(
+		`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ idToken }),
+			cache: 'no-store',
+			signal: AbortSignal.timeout(AUTH_TIMEOUT_MS)
+		}
+	);
+
+	// 400 means a bad, expired or disabled login. Anything else is a problem on our side.
+	if (res.status === 400) return null;
+	if (!res.ok) throw new Error(`Token lookup failed with status ${res.status}`);
+
+	const data = await res.json();
+	return data.users?.[0]?.localId ?? null;
+}
+
+/** Reads the role with the user's own token, so the Firestore rules still apply. */
+async function getUserRole(uid: string, idToken: string): Promise<string | null> {
+	const { projectId } = db.app.options;
+	const res = await fetch(
+		`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(uid)}`,
+		{
+			headers: { Authorization: `Bearer ${idToken}` },
+			cache: 'no-store',
+			signal: AbortSignal.timeout(AUTH_TIMEOUT_MS)
+		}
+	);
+
+	if (res.status === 403 || res.status === 404) return null;
+	if (!res.ok) throw new Error(`Role lookup failed with status ${res.status}`);
+
+	const data = await res.json();
+	return data.fields?.role?.stringValue ?? null;
+}
+
 export async function POST(req: Request) {
 	try {
+		const idToken = req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+		if (!idToken) {
+			return NextResponse.json({ error: 'Please sign in to use AI generation.' }, { status: 401 });
+		}
+
+		let role: string | null;
+		try {
+			const uid = await getUidFromToken(idToken);
+			if (!uid) {
+				return NextResponse.json(
+					{ error: 'Your login is not valid. Please sign in again.' },
+					{ status: 401 }
+				);
+			}
+			role = await getUserRole(uid, idToken);
+		} catch (error) {
+			console.error('Access check error:', error);
+			return NextResponse.json(
+				{ error: 'Could not check your access. Please try again.' },
+				{ status: 503 }
+			);
+		}
+
+		if (!role || !ALLOWED_ROLES.includes(role)) {
+			return NextResponse.json(
+				{ error: 'Your account does not have access to AI generation.' },
+				{ status: 403 }
+			);
+		}
+
 		if (!process.env.GEMINI_API_KEY) {
 			return NextResponse.json(
 				{ error: 'Gemini API Key is not configured on the server.' },
@@ -12,11 +88,18 @@ export async function POST(req: Request) {
 			);
 		}
 
-		const body = await req.json();
-		const { prompt } = body;
+		const body = await req.json().catch(() => null);
+		const prompt = body?.prompt;
 
-		if (!prompt) {
+		if (typeof prompt !== 'string' || !prompt.trim()) {
 			return NextResponse.json({ error: 'Prompt is required' }, { status: 400 });
+		}
+
+		if (prompt.length > MAX_PROMPT_LENGTH) {
+			return NextResponse.json(
+				{ error: `Prompt must be ${MAX_PROMPT_LENGTH} characters or shorter` },
+				{ status: 400 }
+			);
 		}
 
 		const model = genAI.getGenerativeModel({

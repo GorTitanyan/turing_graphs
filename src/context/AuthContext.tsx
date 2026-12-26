@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth, db } from '../../firebaseConfigs';
-import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDocFromServer, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 
 interface AuthContextType {
 	user: User | null;
@@ -50,12 +50,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 							// Create it now
 							setLoading(false); // set to false so app can at least render with local user
 							try {
-								const defaultRole =
-									currentUser.email === 'gor.titanyan.goya@gmail.com' ? 'admin' : 'user';
+								// Offline, a profile can look missing. Ask the server first, so that an
+								// existing profile (and its role) is never overwritten.
+								const serverSnap = await getDocFromServer(docRef);
+								if (serverSnap.exists()) return;
+
 								await setDoc(docRef, {
 									_id: currentUser.uid,
 									email: currentUser.email,
-									role: defaultRole,
+									role: 'user',
 									createdAt: serverTimestamp()
 								});
 								// onSnapshot will trigger again after setDoc to update userData

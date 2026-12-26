@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Turing Graphs
 
-## Getting Started
+A web app for building Turing machines as graphs and running them step by step in the browser.
 
-First, run the development server:
+Live site: https://turing-graphs.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Features
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Sign up and log in with email and password or with Google.
+- Build a machine visually: add states, drag them around, and connect them with transitions.
+- Edit the tape alphabet and import one of your other graphs into the current one.
+- Run the simulator and save test inputs with each graph.
+- Set each graph to private, friends only, or public, and browse shared graphs in the gallery.
+- Rate and comment on graphs made by other people.
+- Generate a machine from a text description with Gemini (only for the `friend` and `admin` roles).
+- Manage user roles and look at users' graphs in the admin panel (only for admins).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How the simulator works
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. You enter numbers for X, Y and Z. Y and Z are optional.
+2. Each number N is written on the tape as N + 1 ones, separated by `*`. For example, 2 and 3 become `111*1111`. `Λ` is the blank symbol.
+3. The machine starts in state `q0`, or in the first state if there is no `q0`. The head starts on the first `1`.
+4. On each step it looks for a transition from the current state that matches the symbol under the head. It writes the new symbol, moves left (`L`), right (`R`) or stays (`S`), and goes to the target state.
+5. The tape grows when the head moves past either end.
+6. The machine halts when no transition matches. After about 10,000 steps it stops and reports an infinite loop.
 
-## Learn More
+You can play the run automatically, pause it, go one step at a time, or jump to the end.
 
-To learn more about Next.js, take a look at the following resources:
+## Tech
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Next.js 16 (App Router), React 19, TypeScript
+- MUI (Material UI)
+- React Flow (`@xyflow/react`) for the graph editor
+- Firebase Authentication and Cloud Firestore
+- Google Gemini API
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Run it locally
 
-## Deploy on Vercel
+You need Node.js 20.9 or newer.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Install the packages:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+   ```bash
+   npm install
+   ```
+
+2. Create `.env.local` with your Gemini key. Only AI generation needs it.
+
+   ```bash
+   GEMINI_API_KEY=your_key_here
+   ```
+
+3. Start the app and open http://localhost:3000:
+
+   ```bash
+   npm run dev
+   ```
+
+The Firebase settings are in `firebaseConfigs.ts`, so a local copy uses the same Firebase project as the live site. The database access rules are in `firestore.rules`.

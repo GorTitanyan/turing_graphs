@@ -60,7 +60,7 @@ export default function AuthComponent() {
 						await setDoc(doc(db, 'users', user.uid), {
 							_id: user.uid,
 							email: user.email,
-							role: user.email === 'gor.titanyan.goya@gmail.com' ? 'admin' : 'user',
+							role: 'user',
 							createdAt: serverTimestamp()
 						});
 					}
@@ -89,7 +89,7 @@ export default function AuthComponent() {
 				await setDoc(doc(db, 'users', user.uid), {
 					_id: user.uid,
 					email: user.email,
-					role: user.email === 'gor.titanyan.goya@gmail.com' ? 'admin' : 'user',
+					role: 'user',
 					createdAt: serverTimestamp()
 				});
 				router.push('/');
@@ -115,7 +115,7 @@ export default function AuthComponent() {
 				await setDoc(doc(db, 'users', user.uid), {
 					_id: user.uid,
 					email: user.email,
-					role: user.email === 'gor.titanyan.goya@gmail.com' ? 'admin' : 'user',
+					role: 'user',
 					createdAt: serverTimestamp()
 				});
 			}

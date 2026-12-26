@@ -631,14 +631,22 @@ export default function GraphSidebar({
 			setAiError('Please enter a description for your Turing Machine.');
 			return;
 		}
+		if (!user) {
+			setAiError('Please sign in to use AI generation.');
+			return;
+		}
 
 		setAiLoading(true);
 		setAiError('');
 
 		try {
+			const idToken = await user.getIdToken();
 			const res = await fetch('/api/generate-graph', {
 				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
+				headers: {
+					'Content-Type': 'application/json',
+					Authorization: `Bearer ${idToken}`
+				},
 				body: JSON.stringify({ prompt: aiPrompt })
 			});
 
