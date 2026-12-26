@@ -4,6 +4,16 @@ A web app for building Turing machines as graphs and running them step by step i
 
 Live site: https://turing-graphs.vercel.app
 
+You need a free account to use the live site.
+
+![Graph editor](public/editor.png)
+
+*The editor: build a machine from states and transitions.*
+
+![Simulator](public/simulator.png)
+
+*The simulator: run the machine on a tape, step by step.*
+
 ## Features
 
 - Sign up and log in with email and password or with Google.
